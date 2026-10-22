@@ -373,7 +373,7 @@ function _update_secondary_accumulators!(
     @inbounds for d = 0:(N-1)
         block_index < d && continue
         chip = (block_index - d) % N
-        overlay = GNSSSignals.secondary_value(secondary_code, prn, chip)
+        overlay = get_secondary_code_chip(secondary_code, prn, chip)
         accumulators.open_bin_sum[d+1] += prompt * overlay
         if chip == N - 1
             bin_sum = accumulators.open_bin_sum[d+1]
@@ -534,7 +534,7 @@ function _packed_secondary_code end
     N = get_secondary_code_length(signal)
     packed = zero(B)
     @inbounds for k = 0:(N-1)
-        if GNSSSignals.secondary_value(secondary_code, prn, k) > 0
+        if get_secondary_code_chip(secondary_code, prn, k) > 0
             packed |= one(B) << (N - 1 - k)
         end
     end
@@ -698,9 +698,9 @@ Takes effect at the next detector call.
 
 # Primary-code blocks per navigation bit; 0 for pilots, which callers must guard.
 @inline function _calc_num_code_blocks_that_form_a_bit(signal::AbstractGNSSSignal)
-    data_freq = get_data_frequency(signal)
+    data_freq = get_bit_rate(signal)
     iszero(data_freq) && return 0
-    Int(get_code_frequency(signal) / (get_code_length(signal) * data_freq))
+    Int(get_chip_rate(signal) / (get_code_length(signal) * data_freq))
 end
 
 """
