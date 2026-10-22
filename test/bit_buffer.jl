@@ -18,6 +18,27 @@ using TrackingLoops:
     _packed_secondary_code,
     _advance_secondary_phase
 
+
+# A synced bit buffer with the given code-block buffer and open bit: zero secondary
+# phase and polarity, empty sync accumulators, `soft_bits` aliased.
+synced_bit_buffer(
+    code_block_buffer::B,
+    code_block_buffer_length,
+    prompt_accumulator,
+    prompt_accumulator_integrated_code_blocks,
+    soft_bits = Float32[],
+) where {B<:Unsigned} = BitBuffer{B}(
+    code_block_buffer,
+    code_block_buffer_length,
+    true,
+    0,
+    Int8(0),
+    ComplexF64(prompt_accumulator),
+    prompt_accumulator_integrated_code_blocks,
+    soft_bits,
+    PhaseAccumulators(),
+)
+
 @testset "A SyncResult carries found, phase and polarity" begin
     r = @inferred SyncResult(false, 0, Int8(0))
     @test r.found == false
@@ -373,7 +394,7 @@ end
 end
 
 @testset "A fresh bit buffer is empty and unsynced" begin
-    for bit_buffer in (@inferred(BitBuffer()), @inferred(BitBuffer{UInt8}()))
+    for bit_buffer in (@inferred(BitBuffer{UInt128}()), @inferred(BitBuffer{UInt8}()))
         @test bit_buffer.code_block_buffer == 0
         @test bit_buffer.code_block_buffer_length == 0
         @test has_bit_or_secondary_code_been_found(bit_buffer) == false
@@ -385,21 +406,20 @@ end
         @test bit_buffer.prompt_accumulator == complex(0, 0)
         @test bit_buffer.prompt_accumulator_integrated_code_blocks == 0
     end
-    @test BitBuffer() isa BitBuffer{UInt128}
 end
 
 @testset "Buffering more than one block before sync is an error" begin
     @test_throws "The number code blocks must be equal to 1" TrackingLoops.buffer(
         GPSL1CA(),
         1,
-        BitBuffer(),
+        BitBuffer{UInt128}(),
         2,
         2 + 0im,
     )
 end
 
 @testset "A pre-sync block shifts its prompt sign into the search window" begin
-    next_bit_buffer = @inferred TrackingLoops.buffer(GPSL1CA(), 1, BitBuffer(), 1, 2 + 0im)
+    next_bit_buffer = @inferred TrackingLoops.buffer(GPSL1CA(), 1, BitBuffer{UInt128}(), 1, 2 + 0im)
     @test length(next_bit_buffer) == 0
     @test next_bit_buffer.code_block_buffer == 1
     @test next_bit_buffer.code_block_buffer_length == 1
@@ -435,7 +455,7 @@ end
     code_blocks_buffer_length = ndigits(code_blocks_buffer; base = 2)
     signal = GPSL1CA()
 
-    bit_buffer = BitBuffer(code_blocks_buffer, code_blocks_buffer_length, true, complex(-1, 0), 1)
+    bit_buffer = synced_bit_buffer(code_blocks_buffer, code_blocks_buffer_length, complex(-1, 0), 1)
     next_bit_buffer = @inferred TrackingLoops.buffer(signal, 1, bit_buffer, 1, -2 + 0im)
     @test isempty(get_soft_bits(next_bit_buffer))
     @test next_bit_buffer.prompt_accumulator == -3 + 0im
@@ -443,10 +463,9 @@ end
 
     # The 20th block completes the bit; the soft bit is the real part of the sum
     # and lands after the seeded soft bits.
-    bit_buffer = BitBuffer(
+    bit_buffer = synced_bit_buffer(
         code_blocks_buffer,
         code_blocks_buffer_length,
-        true,
         complex(-10.0, 2.0),
         19,
         Float32[-1.0, 1.0],
@@ -457,10 +476,9 @@ end
     @test next_bit_buffer.prompt_accumulator_integrated_code_blocks == 0
 
     # A multi-block record completes the bit as well.
-    bit_buffer = BitBuffer(
+    bit_buffer = synced_bit_buffer(
         code_blocks_buffer,
         code_blocks_buffer_length,
-        true,
         complex(10, 2),
         10,
         Float32[1.0, 1.0],
@@ -480,7 +498,7 @@ end
 @testset "A record that carries the accumulator past the bit boundary drops sync" begin
     signal = GPSL1CA()
     soft_bits = Float32[1.0, -1.0]
-    bit_buffer = BitBuffer(UInt64(0xff), 40, true, complex(18.0, 0.0), 18, soft_bits)
+    bit_buffer = synced_bit_buffer(UInt64(0xff), 40, complex(18.0, 0.0), 18, soft_bits)
     resynced = TrackingLoops.buffer(signal, 1, bit_buffer, 3, 3.0 + 0.0im)
     @test !has_bit_or_secondary_code_been_found(resynced)
     @test resynced.code_block_buffer == 0
@@ -505,7 +523,7 @@ end
 
 @testset "Bit accumulation is unbounded" begin
     signal = GPSL1CA()
-    bit_buffer = BitBuffer(UInt128(0), 0, true, complex(0.0, 0.0), 0)
+    bit_buffer = synced_bit_buffer(UInt128(0), 0, complex(0.0, 0.0), 0)
     for _ = 1:(200*20)
         bit_buffer = TrackingLoops.buffer(signal, 1, bit_buffer, 1, 1.0 + 0.0im)
     end
@@ -589,7 +607,7 @@ end
 end
 
 @testset "The secondary phase advances modulo the secondary-code length" begin
-    bit_buffer = BitBuffer(UInt32(0), 0, true, complex(0.0, 0.0), 0)
+    bit_buffer = synced_bit_buffer(UInt32(0), 0, complex(0.0, 0.0), 0)
     advanced = _advance_secondary_phase(GPSL5I(), bit_buffer, 13)
     @test advanced.secondary_phase == 3
     @test _advance_secondary_phase(GPSL5I(), advanced, 7).secondary_phase == 0

@@ -130,7 +130,7 @@ end
     # A carrier filter without an FLL path starts at the wide PLL.
     @test carrier_loop_stage(init_estimator_state(ConventionalPLLAndDLL(), GPSL1CA(), 0.0Hz, 0.0Hz)) ==
           WIDE_PLL
-    @test estimator_state_type(ConventionalAssistedPLLAndDLL(), GPSL1CA()) === typeof(conv)
+    @test typeof(init_estimator_state(ConventionalAssistedPLLAndDLL(), GPSL1CA(), 0.0Hz, 0.0Hz)) === typeof(conv)
     # The state records its driver by key, so it is of one type whatever the driver.
     @test conv.driver == TrackingLoops._signal_key(GalileoE1B()) != TrackingLoops._signal_key(GPSL1CA())
     @test SatConventionalPLLAndDLL(; init_carrier_doppler = 0.0Hz, init_code_doppler = 0.0Hz).driver == 0
@@ -194,7 +194,7 @@ end
 )
     # What a host calls, and nothing else: build, step a record, reset.
     state = init_estimator_state(estimator, LOOP_SIGNAL, 100.0Hz, 0.0Hz)
-    @test state isa estimator_state_type(estimator, LOOP_SIGNAL)
+    @test state isa typeof(init_estimator_state(estimator, LOOP_SIGNAL, 0.0Hz, 0.0Hz))
     output = CorrelatorOutput(loop_epl(0.5, 1.0, 0.5), LOOP_N, LOOP_N)
     # The record names its satellite, which the vector loop's navigation engine needs.
     record = LoopRecord(LOOP_SIGNAL, output.correlator, complex(0.0, 0.0), output, 1, LOOP_FS; prn = 5)

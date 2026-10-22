@@ -211,12 +211,7 @@ end
 end
 
 length(estimator::NWPRCN0Estimator) = estimator.filled_ratio_length
-get_buffered_narrowband_powers(estimator::NWPRCN0Estimator) =
-    estimator.buffered_narrowband_powers
-get_buffered_wideband_powers(estimator::NWPRCN0Estimator) =
-    estimator.buffered_wideband_powers
 get_current_index(estimator::NWPRCN0Estimator) = estimator.ratio_current_index
-get_fallback_cn0_estimator(estimator::NWPRCN0Estimator) = estimator.fallback
 
 # Ring slots in use at the current `M`, capped by the buffer.
 @inline function _num_ratios(estimator::NWPRCN0Estimator)
@@ -425,10 +420,10 @@ averaging the estimate does.
 function estimate_cn0(estimator::NWPRCN0Estimator, integration_time)
     length(estimator) == 0 && return estimate_cn0(estimator.fallback, integration_time)
     num_records = estimator.num_records_per_ratio
-    total_wideband_power = sum(get_buffered_wideband_powers(estimator))
+    total_wideband_power = sum(estimator.buffered_wideband_powers)
     iszero(total_wideband_power) &&
         return estimate_cn0(estimator.fallback, integration_time)
-    mean_ratio = sum(get_buffered_narrowband_powers(estimator)) / total_wideband_power
+    mean_ratio = sum(estimator.buffered_narrowband_powers) / total_wideband_power
     mean_ratio <= 1 && return dBHz(0.0 / integration_time)
     mean_ratio >= num_records && return dBHz(Inf / integration_time)
     SNR = (mean_ratio - 1) / (num_records - mean_ratio)

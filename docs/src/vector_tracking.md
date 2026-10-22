@@ -269,8 +269,7 @@ landing may lie up to 2.5 cycles after the epoch.
 Nothing is logged. [`navigation_solution`](@ref) is the latest solution (the
 scalar PVT's before the filter is seeded) and [`navigation_status`](@ref) the
 [`NavigationStatus`](@ref) of the latest cycle: its events and the filter's
-position and clock uncertainties (also [`position_uncertainty`](@ref) and
-[`clock_uncertainty`](@ref)). [`release_reason`](@ref) says whether and why the
+position and clock uncertainties (`position_std`, `clock_std`). [`release_reason`](@ref) says whether and why the
 latest cycle released a satellite, and [`vector_loop_members`](@ref) reports every
 member, measured and coasted. [`navigation_cycle`](@ref) counts the cycles, so a
 consumer polling it after each step reads every solution exactly once, and

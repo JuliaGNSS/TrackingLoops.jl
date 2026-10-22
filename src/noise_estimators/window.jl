@@ -268,14 +268,6 @@ noise_window_looks(estimator::CorrelatorNoiseEstimator) = estimator.totals[].loo
 """
 $(SIGNATURES)
 
-Number of observations in the window. Diagnostic only: it varies with the
-producer's dump cadence.
-"""
-Base.length(estimator::CorrelatorNoiseEstimator) = length(estimator.buffered)
-
-"""
-$(SIGNATURES)
-
 Measure this signal's noise over samples `first_sample:last_sample` of
 `measurement`, append the observations and return `estimator`. Forwards to
 [`despread_noise!`](@ref) on `context.downconvert_and_correlator`; a loop process

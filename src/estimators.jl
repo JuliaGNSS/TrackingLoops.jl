@@ -933,10 +933,6 @@ carrier_phase_correction(
     sampling_frequency,
 ) = 0.0
 
-"The estimator-state type a Doppler estimator produces (for slot typing)."
-estimator_state_type(estimator::AbstractDopplerEstimator, driver_signal::AbstractGNSSSignal) =
-    typeof(init_estimator_state(estimator, driver_signal, 0.0Hz, 0.0Hz))
-
 # ── What an estimator knows of the navigation solution ───────────────────────
 
 """

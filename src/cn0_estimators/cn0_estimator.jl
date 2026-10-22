@@ -61,24 +61,6 @@ struct CN0UpdateContext{S<:AbstractGNSSSignal,B<:Unsigned,N,T}
     integration_time::T
 end
 
-# Positional convenience for the first five fields, defaulting the two only a
-# noise-referenced estimator reads.
-@inline CN0UpdateContext(
-    signal::AbstractGNSSSignal,
-    num_code_blocks::Integer,
-    num_code_blocks_per_bit::Integer,
-    bit_code_block_index::Integer,
-    bit_buffer::BitBuffer,
-) = CN0UpdateContext(
-    signal,
-    Int(num_code_blocks),
-    Int(num_code_blocks_per_bit),
-    Int(bit_code_block_index),
-    bit_buffer,
-    nothing,
-    nothing,
-)
-
 # Build the context from the correlate/fold step's state. `bit_buffer` must be the
 # one from *before* this record was folded in, so `bit_code_block_index` is this
 # record's offset. `bit_sync_usable = false` forces the "no bit grid" marker (see
