@@ -3,9 +3,6 @@
           SVector{3,ComplexF64}
     @test @inferred(TrackingLoops.get_initial_accumulator(NumAnts(4), NumAccumulators(3))) isa
           SVector{3,SVector{4,ComplexF64}}
-    @test @inferred(TrackingLoops.get_initial_accumulator(NumAnts(1), 3)) isa Vector{ComplexF64}
-    @test @inferred(TrackingLoops.get_initial_accumulator(NumAnts(4), 3)) isa
-          Vector{SVector{4,ComplexF64}}
 end
 
 @testset "Correlator constructors and accessors" begin
@@ -124,14 +121,6 @@ end
 @testset "Correlator number of accumulators" begin
     @test @inferred(get_num_accumulators(EarlyPromptLateCorrelator())) == 3
     @test @inferred(get_num_accumulators(VeryEarlyPromptLateCorrelator())) == 5
-end
-
-@testset "is_zero correlator" begin
-    zero_corr = EarlyPromptLateCorrelator(SVector(0.0 + 0.0im, 0.0 + 0.0im, 0.0 + 0.0im), 0.5)
-    @test TrackingLoops.is_zero(zero_corr)
-    nonzero_corr =
-        EarlyPromptLateCorrelator(SVector(0.0 + 0.0im, 1.0 + 0.0im, 0.0 + 0.0im), 0.5)
-    @test !TrackingLoops.is_zero(nonzero_corr)
 end
 
 @testset "Zeroing correlator" begin

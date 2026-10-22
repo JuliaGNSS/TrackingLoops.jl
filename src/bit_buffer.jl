@@ -564,21 +564,6 @@ struct BitBuffer{B<:Unsigned}
     phase_acc::PhaseAccumulators
 end
 
-# Untyped default: a `UInt128` search buffer.
-function BitBuffer()
-    BitBuffer{UInt128}(
-        zero(UInt128),
-        0,
-        false,
-        0,
-        Int8(0),
-        complex(0.0, 0.0),
-        0,
-        Float32[],
-        PhaseAccumulators(),
-    )
-end
-
 function BitBuffer{B}() where {B<:Unsigned}
     BitBuffer{B}(
         zero(B),
@@ -589,29 +574,6 @@ function BitBuffer{B}() where {B<:Unsigned}
         complex(0.0, 0.0),
         0,
         Float32[],
-        PhaseAccumulators(),
-    )
-end
-
-# For tests and benchmarks: zero phase / polarity, empty accumulators; `soft_bits`
-# is aliased, not copied.
-function BitBuffer(
-    code_block_buffer::B,
-    code_block_buffer_length::Integer,
-    found::Bool,
-    prompt_accumulator::Complex,
-    prompt_accumulator_integrated_code_blocks::Integer,
-    soft_bits::Vector{Float32} = Float32[],
-) where {B<:Unsigned}
-    BitBuffer{B}(
-        code_block_buffer,
-        Int(code_block_buffer_length),
-        found,
-        0,
-        Int8(0),
-        ComplexF64(prompt_accumulator),
-        Int(prompt_accumulator_integrated_code_blocks),
-        soft_bits,
         PhaseAccumulators(),
     )
 end

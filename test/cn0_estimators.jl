@@ -6,7 +6,7 @@
 using Random: Xoshiro, randn
 using Statistics: mean, std
 using Unitful: ms, kHz, MHz
-using TrackingLoops: get_prompt_buffer, get_current_index, get_fallback_cn0_estimator
+using TrackingLoops: get_current_index
 
 # Float64 throughout, matching what the tracking loop produces
 # (`integrated_samples / sampling_frequency`); `1ms` would make the density a
@@ -78,8 +78,8 @@ end
 
 @testset "CN0UpdateContext derives the bit grid" begin
     bit_buffer = BitBuffer{UInt64}()
-    # Positional form: noise density and integration time default to `nothing`.
-    positional = @inferred CN0UpdateContext(GPSL1CA(), 2, 20, 3, bit_buffer)
+    # Every field given: here without noise density and integration time.
+    positional = @inferred CN0UpdateContext(GPSL1CA(), 2, 20, 3, bit_buffer, nothing, nothing)
     @test positional.num_code_blocks == 2
     @test positional.num_code_blocks_per_bit == 20
     @test positional.bit_code_block_index == 3
@@ -120,7 +120,7 @@ end
 
 @testset "Moments CN0 estimator" begin
     cn0_estimator = MomentsCN0Estimator(20)
-    @test @inferred(get_prompt_buffer(cn0_estimator)) == zeros(ComplexF64, 20)
+    @test cn0_estimator.prompt_buffer == zeros(ComplexF64, 20)
     @test @inferred(get_current_index(cn0_estimator)) == 0
     @test @inferred(Base.length(cn0_estimator)) == 0
     # An empty buffer reports 0 dB-Hz rather than dividing by zero.
@@ -128,14 +128,14 @@ end
     @test !requires_noise_density(cn0_estimator)
 
     next_cn0_estimator = @inferred update(cn0_estimator, 1 + 2im)
-    @test @inferred(get_prompt_buffer(next_cn0_estimator))[1] == 1 + 2im
+    @test next_cn0_estimator.prompt_buffer[1] == 1 + 2im
     @test @inferred(get_current_index(next_cn0_estimator)) == 1
     @test @inferred(Base.length(next_cn0_estimator)) == 1
 
     # The ring wraps from the last slot back to the first.
     cn0_estimator = MomentsCN0Estimator(ones(ComplexF64, 20), 20, 20)
     next_cn0_estimator = @inferred update(cn0_estimator, 1 + 2im)
-    @test @inferred(get_prompt_buffer(next_cn0_estimator))[1] == 1 + 2im
+    @test next_cn0_estimator.prompt_buffer[1] == 1 + 2im
     @test @inferred(get_current_index(next_cn0_estimator)) == 1
     @test @inferred(Base.length(next_cn0_estimator)) == 20
 
@@ -399,7 +399,7 @@ end
             reference = cn0_fold(NoiseRefCN0Estimator(; num_records = 400), prompts, context)
             @test Base.length(nwpr) == 0
             @test estimate_cn0(nwpr, CN0_T) ==
-                  estimate_cn0(get_fallback_cn0_estimator(nwpr), CN0_T)
+                  estimate_cn0(nwpr.fallback, CN0_T)
             @test cn0_db(estimate_cn0(reference, CN0_T)) ≈ 30 atol = 1.0
 
             # On pure noise NWPR's moment-ratio fallback manufactures signal power;
@@ -482,7 +482,7 @@ end
         single = update(single, 1.0 + 0.0im)
     end
     @test Base.length(single) == 0
-    @test estimate_cn0(single, 1ms) == estimate_cn0(get_fallback_cn0_estimator(single), 1ms)
+    @test estimate_cn0(single, 1ms) == estimate_cn0(single.fallback, 1ms)
 end
 
 @testset "NWPR CN0 estimator noise floor beats the moment ratio (issue #217)" begin
@@ -522,7 +522,7 @@ end
     # logic is under test.
     bit_buffer = BitBuffer{UInt64}()
     context(signal, blocks_per_bit, bit_block_index) =
-        CN0UpdateContext(signal, 1, blocks_per_bit, bit_block_index, bit_buffer)
+        CN0UpdateContext(signal, 1, blocks_per_bit, bit_block_index, bit_buffer, nothing, nothing)
     fresh() = NWPRCN0Estimator(; num_records = 100, num_narrowband_code_blocks = 20)
 
     # GPS L1 C/A, synced: one window per 20-block navigation bit, and it only
@@ -633,7 +633,7 @@ end
     end
     @test Base.length(estimator) == 0
     @test estimate_cn0(estimator, 1ms) ==
-          estimate_cn0(get_fallback_cn0_estimator(estimator), 1ms)
+          estimate_cn0(estimator.fallback, 1ms)
     # Once synced its bit is 10 blocks long, and the replica wipes the overlay.
     for bit_block_index in repeat(0:9, 3)
         estimator = update(estimator, 1.0 + 0.0im, context(GPSL5I(), 10, bit_block_index))
@@ -660,7 +660,7 @@ end
 @testset "NWPR CN0 estimator when a record outgrows its own window" begin
     bit_buffer = BitBuffer{UInt64}()
     context(num_code_blocks, bit_block_index) =
-        CN0UpdateContext(GPSL1CA(), num_code_blocks, 20, bit_block_index, bit_buffer)
+        CN0UpdateContext(GPSL1CA(), num_code_blocks, 20, bit_block_index, bit_buffer, nothing, nothing)
 
     # Records as long as a whole navigation bit close every window on a single
     # record; the windows buffered before the switch have to go with it.
@@ -678,7 +678,7 @@ end
     end
     @test Base.length(estimator) == 0
     @test estimate_cn0(estimator, 20ms) ==
-          estimate_cn0(get_fallback_cn0_estimator(estimator), 20ms)
+          estimate_cn0(estimator.fallback, 20ms)
 end
 
 @testset "NWPR CN0 estimator skips a record spanning no whole code block" begin
@@ -686,7 +686,7 @@ end
     # window untouched; its prompt still reaches the fallback.
     bit_buffer = BitBuffer{UInt64}()
     context(num_code_blocks, bit_block_index) =
-        CN0UpdateContext(GPSL1CA(), num_code_blocks, 20, bit_block_index, bit_buffer)
+        CN0UpdateContext(GPSL1CA(), num_code_blocks, 20, bit_block_index, bit_buffer, nothing, nothing)
 
     estimator = NWPRCN0Estimator(; num_records = 100, num_narrowband_code_blocks = 5)
     for bit_block_index = 0:2
@@ -701,7 +701,7 @@ end
     end
     @test Base.length(estimator) == 1
     @test estimator.num_records_per_ratio == 5
-    @test Base.length(get_fallback_cn0_estimator(estimator)) == 6
+    @test Base.length(estimator.fallback) == 6
 end
 
 # Reduced form of Tracking.jl's `test/cn0_estimator_comparison.jl`: the same

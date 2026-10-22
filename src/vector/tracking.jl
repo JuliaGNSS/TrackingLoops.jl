@@ -459,21 +459,8 @@ end
 _satellite_state_buffer(group::VTSlotGroup{S,DS,<:VTSlot{D}}) where {S,DS,D} =
     sizehint!(SatelliteState{Float64,D,S}[], 2 * max(length(group.slots), 1))
 
-"""
-    position_uncertainty(estimator::VectorPLLAndDLL)
-
-The navigation filter's 1σ 3-D position uncertainty (m), once seeded.
-"""
-position_uncertainty(estimator::VectorPLLAndDLL) = position_uncertainty(estimator.navigation)
-
-"""
-    clock_uncertainty(estimator::VectorPLLAndDLL)
-
-The navigation filter's 1σ uncertainty (m) of the solution's reference clock
-bias, once seeded.
-"""
-clock_uncertainty(estimator::VectorPLLAndDLL) = clock_uncertainty(estimator.navigation)
-
+# The navigation filter's 1σ 3-D position uncertainty and that of the solution's reference
+# clock bias (m), reported in `NavigationStatus`.
 position_uncertainty(nav::VectorNavigation) = position_uncertainty(nav.P, nav.model.idxs)
 
 function clock_uncertainty(nav::VectorNavigation)

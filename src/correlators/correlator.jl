@@ -68,10 +68,6 @@ function get_initial_accumulator(
     zero(SVector{M,type_for_num_ants(num_ants)})
 end
 
-function get_initial_accumulator(num_ants::NumAnts, num_accumulators::Integer)
-    [zero(type_for_num_ants(num_ants)) for i = 1:num_accumulators]
-end
-
 """
 $(SIGNATURES)
 
@@ -164,15 +160,6 @@ Zero the correlator
 """
 function zero(correlator::AbstractCorrelator)
     update_accumulator(correlator, zero(correlator.accumulators))
-end
-
-"""
-$(SIGNATURES)
-
-Is zero correlator
-"""
-function is_zero(correlator::AbstractCorrelator)
-    get_prompt(correlator)[1] == 0
 end
 
 """

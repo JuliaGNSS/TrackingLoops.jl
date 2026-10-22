@@ -14,7 +14,6 @@ function MomentsCN0Estimator(N)
 end
 
 length(estimator::MomentsCN0Estimator) = estimator.filled_buffer_length
-get_prompt_buffer(estimator::MomentsCN0Estimator) = estimator.prompt_buffer
 get_current_index(estimator::MomentsCN0Estimator) = estimator.buffer_current_index
 
 """
@@ -42,7 +41,7 @@ Estimates the CN0 based on the struct `MomentsCN0Estimator`.
 """
 function estimate_cn0(estimator::MomentsCN0Estimator, integration_time)
     length(estimator) == 0 && return 0.0dBHz
-    prompt_buffer = get_prompt_buffer(estimator)
+    prompt_buffer = estimator.prompt_buffer
     M₂ = 1 / length(estimator) * sum(abs2, prompt_buffer)
     M₄ = 1 / length(estimator) * sum(x -> abs2(x)^2, prompt_buffer)
     Pd = sqrt(abs(2 * M₂^2 - M₄))

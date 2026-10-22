@@ -111,7 +111,7 @@ end
             noise_observation_from_samples(4000.0 * k, 4000, fs),
         )
     end
-    @test length(estimator) == 10
+    @test length(estimator.buffered) == 10
     # Equal `M`, so the plain mean of `k = 41 … 50`, i.e. 45.5 / f_s.
     @test ustrip(Hz^-1, get_noise_density(estimator)) ≈ ustrip(Hz^-1, 45.5 / fs)
     @test noise_window_looks(estimator) == 10 * 4000
@@ -119,11 +119,11 @@ end
     # An observation longer than the window is still kept.
     long = CorrelatorNoiseEstimator(; window_duration = 1.0ms)
     append_noise_observation!(long, noise_observation_from_samples(1.0e5, 100_000, fs))
-    @test length(long) == 1
+    @test length(long.buffered) == 1
     @test !isnothing(get_noise_density(long))
     # ... and is replaced once a newer one covers the window on its own.
     append_noise_observation!(long, noise_observation_from_samples(2.0e5, 100_000, fs))
-    @test length(long) == 1
+    @test length(long.buffered) == 1
     @test ustrip(Hz^-1, get_noise_density(long)) ≈ ustrip(Hz^-1, 2.0 / fs)
 
     # `M` makes observations from different producers combinable.
@@ -159,7 +159,7 @@ end
 @testset "An empty noise window has no density" begin
     estimator = CorrelatorNoiseEstimator()
     @test isnothing(get_noise_density(estimator))
-    @test length(estimator) == 0
+    @test length(estimator.buffered) == 0
     @test noise_window_looks(estimator) == 0
     append_noise_observation!(
         estimator,
@@ -201,7 +201,7 @@ end
     @test f32 isa NoiseObservation{NoiseDensity,typeof(1.0s)}
     e32 = CorrelatorNoiseEstimator()
     append_noise_observation!(e32, f32)
-    @test length(e32) == 1
+    @test length(e32.buffered) == 1
     @test ustrip(Hz^-1, get_noise_density(e32)) ≈ 6.25e-11 rtol = 1e-6
 
     mixed = noise_observation_from_correlator(1.0, 1, 4000, 4_000_000Hz; duration = 1ms)
@@ -218,7 +218,7 @@ end
     @test convert(NoiseObservation{NoiseDensity,typeof(1.0s)}, converted) === converted
     ehand = CorrelatorNoiseEstimator()
     append_noise_observation!(ehand, hand)
-    @test length(ehand) == 1
+    @test length(ehand.buffered) == 1
     @test ustrip(Hz^-1, get_noise_density(ehand)) ≈ 1.0e-10 rtol = 1e-6
 end
 
@@ -314,7 +314,7 @@ end
     context = TrackingLoops.NoiseUpdateContext(GPSL1CA(), 3, FakeDespreadBackend())
     @test context.chunk_index == 3
     @test update_noise!(estimator, samples, 1, 4000, context) === estimator
-    @test length(estimator) == 1
+    @test length(estimator.buffered) == 1
     # |x|² = 2 per sample ⇒ N₀ = 2 / f_s.
     @test ustrip(Hz^-1, get_noise_density(estimator)) ≈ 2 / 4e6
 end
@@ -394,7 +394,7 @@ end
         Int16(3),
     )
     append_noise_observation!(estimator, hand_built)
-    @test length(estimator) == 2
+    @test length(estimator.buffered) == 2
 end
 
 @testset "A noise covariance is withheld until it spans its own dimensions" begin
