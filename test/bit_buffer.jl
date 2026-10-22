@@ -266,7 +266,7 @@ end
 
 # The ±1 secondary chips in time order for `signal` / `prn`.
 _bb_secondary_chips(signal, prn) = [
-    Int(GNSSSignals.secondary_value(get_secondary_code(signal), prn, k)) for
+    Int(get_secondary_code_chip(get_secondary_code(signal), prn, k)) for
     k = 0:(get_secondary_code_length(signal)-1)
 ]
 
