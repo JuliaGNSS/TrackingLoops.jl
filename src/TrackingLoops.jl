@@ -209,16 +209,16 @@ export NumAnts,
     restart_bit_clock,
     reset_signal_state,
     NCOTimeline,
-    scheduled_words,
-    FixedNCOWord,
+    ConstantNCOCommand,
+    NCOCommand,
+    confirm_command!,
+    cancel_command!,
     NO_LANDING_SAMPLE,
     reset_timeline!,
-    schedule_word!,
-    promote_words!,
-    reschedule_word!,
-    word_changes_within,
-    nco_word_at,
-    mean_nco_word
+    schedule_command!,
+    advance_timeline!,
+    get_nco_command,
+    calc_mean_nco_command
 
 const Maybe{T} = Union{T,Nothing}
 
@@ -258,12 +258,12 @@ one interface:
 
   - [`init_estimator_state`](@ref)`(estimator, driver_signal, carrier_doppler,
     code_doppler)` builds a satellite's state, which records the driver: the
-    signal whose records close the loops;
-  - [`step_loop`](@ref)`(estimator, state, record, words, landing_sample)`
-    folds one record into it and returns `(state, carrier_doppler,
-    code_doppler)`. The host calls it on every record of every signal of the
-    satellite (each built from that signal's [`SignalLoopState`](@ref)); the
-    estimator picks out the ones it uses and, for the rest, returns the state
+    signal whose integrations close the loops;
+  - [`step_loop!`](@ref)`(tracking_loop, state, integration, nco_history, application_sample_index)`
+    advances it by one integration and returns `(state, carrier_doppler,
+    code_doppler)`. The host calls it on every integration of every signal of the
+    satellite (each built from that signal's [`PostCorrelationState`](@ref)); the
+    tracking loop picks out the ones it uses and, for the rest, returns the state
     unchanged and the command in force;
   - [`reset_estimator_state`](@ref)`(estimator, state, carrier_doppler,
     code_doppler)` re-seeds it from converged Dopplers, keeping what the

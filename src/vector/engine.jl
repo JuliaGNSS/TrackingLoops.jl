@@ -88,8 +88,8 @@ function VectorPLLAndDLL(
 end
 
 """
-    step_loop(estimator::VectorPLLAndDLL, state, record::LoopRecord, words, landing_sample)
-        -> (state, carrier_doppler, code_doppler)
+    step_loop!(estimator::VectorTrackingLoop, loop_state, integration::LoopRecord, nco_history, application_sample_index)
+        -> (loop_state, carrier_doppler, code_doppler)
 
 One record of a satellite through the vector loop (see [`VectorPLLAndDLL`](@ref)).
 The satellite registers with the navigation engine on its first record, of either
@@ -112,8 +112,8 @@ runs that epoch's cycle. Out of the vector loop the driver's Dopplers equal
     estimator::VectorPLLAndDLL,
     state::SatVectorPLLAndDLL,
     record::LoopRecord,
-    words,
-    landing_sample::Int64,
+    nco_history,
+    application_sample_index::Int64,
 ) = _step_vector_record(
     estimator,
     estimator.navigation,
@@ -121,16 +121,16 @@ runs that epoch's cycle. Out of the vector loop the driver's Dopplers equal
     1,
     state,
     record,
-    words,
-    landing_sample,
+    nco_history,
+    application_sample_index,
 )
 
 # Find the group the record's signal drives or is decoded on, by type so the search
 # folds at compile time. A record of a signal the estimator was not built for is an
 # ignored passenger unless it is the satellite's driver.
-@inline function _step_vector_record(estimator, nav, ::Tuple{}, g, state, record::LoopRecord, words, landing_sample)
+@inline function _step_vector_record(estimator, nav, ::Tuple{}, g, state, record::LoopRecord, nco_history, application_sample_index)
     _is_driver_record(state, record) && _throw_unknown_driver(record)
-    _step_passenger(state, record, words, landing_sample)
+    _step_passenger(state, record, nco_history, application_sample_index)
 end
 @inline function _step_vector_record(
     estimator,
@@ -139,20 +139,20 @@ end
     g,
     state,
     record::LoopRecord{S},
-    words,
-    landing_sample,
+    nco_history,
+    application_sample_index,
 ) where {S}
     group = first(groups)
     if group.driver_signal isa S
         _is_driver_record(state, record) || _throw_foreign_driver(state, record)
-        _step_vector_record(estimator, nav, group, g, state, record, words, landing_sample, true, group.decoding_signal isa S)
+        _step_vector_record(estimator, nav, group, g, state, record, nco_history, application_sample_index, true, group.decoding_signal isa S)
     elseif group.decoding_signal isa S
         # A satellite another group drives: a passenger of it this group must not take.
         _is_driven_by(state, group.driver_signal) ||
-            return _step_passenger(state, record, words, landing_sample)
-        _step_vector_record(estimator, nav, group, g, state, record, words, landing_sample, false, true)
+            return _step_passenger(state, record, nco_history, application_sample_index)
+        _step_vector_record(estimator, nav, group, g, state, record, nco_history, application_sample_index, false, true)
     else
-        _step_vector_record(estimator, nav, Base.tail(groups), g + 1, state, record, words, landing_sample)
+        _step_vector_record(estimator, nav, Base.tail(groups), g + 1, state, record, nco_history, application_sample_index)
     end
 end
 
@@ -179,35 +179,35 @@ function _step_vector_record(
     g::Int,
     state::SatVectorPLLAndDLL,
     record::LoopRecord,
-    words,
-    landing_sample::Int64,
+    nco_history,
+    application_sample_index::Int64,
     driver::Bool,
     decoding::Bool,
 )
     state, slot = _register!(nav, group, g, state, record)
-    landing = landing_sample == NO_LANDING_SAMPLE ? record.sample_index : landing_sample
-    driver && (state = _take_up_cycle(nav, group, slot, state, record, words, landing))
+    application_sample_index = application_sample_index == NO_LANDING_SAMPLE ? record.sample_index : application_sample_index
+    driver && (state = _take_up_cycle(nav, group, slot, state, record, nco_history, application_sample_index))
     if _run_overdue_cycle!(nav, slot, record) && driver
-        state = _take_up_cycle(nav, group, slot, state, record, words, landing)
+        state = _take_up_cycle(nav, group, slot, state, record, nco_history, application_sample_index)
     end
     _move_past_gap!(nav, driver ? slot.driver_last_end_time : slot.decoding_last_end_time, record)
-    driver && (state = _snapshot_driver!(nav, group, slot, state, record, words))
-    decoding && _snapshot_decoding!(nav, group, slot, record, words)
+    driver && (state = _snapshot_driver!(nav, group, slot, state, record, nco_history))
+    decoding && _snapshot_decoding!(nav, group, slot, record, nco_history)
     _complete_snapshot!(nav, group, slot)
     if _run_cycle_if_due!(nav, record) && driver
-        state = _take_up_cycle(nav, group, slot, state, record, words, landing)
+        state = _take_up_cycle(nav, group, slot, state, record, nco_history, application_sample_index)
     end
     if driver
-        state, carrier_doppler, code_doppler = _step_satellite(estimator, state, record, words, landing_sample)
-        _advance_driver!(group, slot, record, words)
+        state, carrier_doppler, code_doppler = _step_satellite(estimator, state, record, nco_history, application_sample_index)
+        _advance_driver!(group, slot, record, nco_history)
         # In the vector loop the residual PLL stepped on this prompt (`_measure_carrier`);
         # out of it, the history starts afresh when the satellite is added again.
         state.in_vector_loop ? _push_prompt!(slot.prompt_history, state.residual_pll) :
         _clear_prompts!(slot.prompt_history)
     else
-        carrier_doppler, code_doppler = _command_in_force(record, words, landing_sample)
+        (; carrier_doppler, code_doppler) = get_nco_command(nco_history, application_sample_index)
     end
-    decoding && _advance_decoding!(group, slot, record, state, words, driver)
+    decoding && _advance_decoding!(group, slot, record, state, nco_history, driver)
     state, carrier_doppler, code_doppler
 end
 
@@ -326,15 +326,15 @@ end
 # Taking up a cycle
 
 # Take up the latest cycle's decisions once: admission, release (re-seeding the scalar
-# loop at the landing) and commands sized for that landing.
+# loop at the application sample) and commands sized for it.
 function _take_up_cycle(
     nav::VectorNavigation,
     group::VTSlotGroup,
     slot::VTSlot,
     state::SatVectorPLLAndDLL,
     record::LoopRecord,
-    words,
-    landing::Int64,
+    nco_history,
+    application_sample_index::Int64,
 )
     id = nav.cycle_id
     state.cycle_id == id && return state
@@ -342,48 +342,48 @@ function _take_up_cycle(
     if slot_in_loop && !state.in_vector_loop
         state = _add_to_vector_loop(state)
     elseif !slot_in_loop && state.in_vector_loop
-        state = _hand_over_to_scalar_loop(state, words, landing, _sampling_frequency_hz(record))
+        state = _hand_over_to_scalar_loop(state, nco_history, application_sample_index, _sampling_frequency_hz(record))
     end
     if slot_in_loop && slot.command_cycle == id
         code_update, ramp, lead =
-            _commands_at_landing(nav, group, slot, record, words, landing)
-        state = _set_vector_commands(state, code_update * Hz, ramp, lead * s, words, landing)
+            _commands_at_application(nav, group, slot, record, nco_history, application_sample_index)
+        state = _set_vector_commands(state, code_update * Hz, ramp, lead * s, nco_history, application_sample_index)
     end
     SatVectorPLLAndDLL(state; cycle_id = id)
 end
 
-# The slot's commands for a landing at sample `landing`: the code correction, the
+# The slot's commands applied at sample `application_sample_index`: the code correction, the
 # carrier Doppler ramp from the predicted Dopplers there and one cycle later (with the
-# replica's code moved on at its NCO word), and the lead (s) after the cycle's epoch.
-function _commands_at_landing(
+# replica's code moved on at its NCO command), and the lead (s) after the cycle's epoch.
+function _commands_at_application(
     nav::VectorNavigation,
     group::VTSlotGroup,
     slot::VTSlot,
     record::LoopRecord,
-    words,
-    landing::Int64,
+    nco_history,
+    application_sample_index::Int64,
 )
     fs = _sampling_frequency_hz(record)
-    # A command landing on the epoch itself may read a rounding error early.
-    lead = landing / fs - _epoch_time(nav, nav.cycle_epoch)
+    # A command applied on the epoch itself may read a rounding error early.
+    lead = application_sample_index / fs - _epoch_time(nav, nav.cycle_epoch)
     -1 / fs <= lead <= MAX_LANDING_LEAD_CYCLES * _update_interval_seconds(nav) || throw(
         ArgumentError(
-            "a command must land between zero and 2.5 navigation cycles after the " *
+            "a command must take effect between zero and 2.5 navigation cycles after the " *
             "epoch whose commands it carries",
         ),
     )
     lead = max(lead, 0.0)
     T = _update_interval_seconds(nav)
     code_frequency = ustrip(Hz, get_chip_rate(group.driver_signal))
-    _, code_word = mean_nco_word(words, slot.driver_last_end_sample, landing)
+    code_command = ustrip(Hz, calc_mean_nco_command(nco_history, slot.driver_last_end_sample, application_sample_index).code_doppler)
     chips =
-        slot.chips_since_epoch + (landing - slot.driver_last_end_sample) / fs * (code_frequency + code_word)
+        slot.chips_since_epoch + (application_sample_index - slot.driver_last_end_sample) / fs * (code_frequency + code_command)
     reference_system = _reference_system(nav)
     reference_tow = get_time_of_week(reference_system, nav.reference_epoch)
     code_update, doppler = _member_commands(nav, slot, slot.member_index, reference_system, reference_tow, lead, chips)
     _, next_doppler =
-        _member_commands(nav, slot, slot.member_index, reference_system, reference_tow, lead + T, chips + T * (code_frequency + code_word))
-    code_update, CarrierRamp(doppler, (next_doppler - doppler) / T, landing / fs), lead
+        _member_commands(nav, slot, slot.member_index, reference_system, reference_tow, lead + T, chips + T * (code_frequency + code_command))
+    code_update, CarrierRamp(doppler, (next_doppler - doppler) / T, application_sample_index / fs), lead
 end
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -421,7 +421,7 @@ function _snapshot_driver!(
     slot::VTSlot,
     state::SatVectorPLLAndDLL,
     record::LoopRecord,
-    words,
+    nco_history,
 )
     _crosses_pending_epoch(nav, slot, slot.driver_epoch, slot.driver_last_end_time, record) ||
         return state
@@ -429,16 +429,16 @@ function _snapshot_driver!(
     epoch_time = _epoch_time(nav, nav.pending_epoch)
     code_frequency = ustrip(Hz, get_chip_rate(group.driver_signal))
     epoch_sample = epoch_time * fs
-    _, code_word = mean_nco_word(words, slot.driver_last_end_sample, epoch_sample)
-    chips_to_epoch = (epoch_time - slot.driver_last_end_time) * (code_frequency + code_word)
-    carrier_doppler, code_doppler = mean_nco_word(words, epoch_sample, epoch_sample)
+    code_command = ustrip(Hz, calc_mean_nco_command(nco_history, slot.driver_last_end_sample, epoch_sample).code_doppler)
+    chips_to_epoch = (epoch_time - slot.driver_last_end_time) * (code_frequency + code_command)
+    (; carrier_doppler, code_doppler) = get_nco_command(nco_history, epoch_sample)
     integration_time = uconvert(s, record.integrated_samples / record.sampling_frequency)
     slot.cn0_dbhz =
         min(Float64(ustrip(estimate_cn0(record.cn0_estimator, integration_time))), MAX_CN0_DBHZ)
     slot.estimator_state = state
     slot.epoch_driver_code_phase = slot.last_code_phase + chips_to_epoch
-    slot.carrier_doppler = carrier_doppler * Hz
-    slot.code_doppler = code_doppler * Hz
+    slot.carrier_doppler = carrier_doppler
+    slot.code_doppler = code_doppler
     slot.coherent_integration_time = slot.last_integration_time
     slot.early_late_spacing = slot.last_early_late_spacing
     slot.chips_since_epoch = -chips_to_epoch
@@ -449,15 +449,15 @@ end
 # The decoding signal's half of the snapshot at the pending epoch if this record
 # crosses it: the decoder and bit sync at its last record end, and the code phase at
 # the epoch from the last bit edge, in the decoding signal's own code.
-function _snapshot_decoding!(nav::VectorNavigation, group::VTSlotGroup, slot::VTSlot, record::LoopRecord, words)
+function _snapshot_decoding!(nav::VectorNavigation, group::VTSlotGroup, slot::VTSlot, record::LoopRecord, nco_history)
     _crosses_pending_epoch(nav, slot, slot.decoding_epoch, slot.decoding_last_end_time, record) ||
         return nothing
     fs = _sampling_frequency_hz(record)
     epoch_time = _epoch_time(nav, nav.pending_epoch)
     signal = group.decoding_signal
     code_frequency = ustrip(Hz, get_chip_rate(signal))
-    _, code_word = mean_nco_word(words, slot.decoding_last_end_sample, epoch_time * fs)
-    chips_to_epoch = (epoch_time - slot.decoding_last_end_time) * (code_frequency + code_word)
+    code_command = ustrip(Hz, calc_mean_nco_command(nco_history, slot.decoding_last_end_sample, epoch_time * fs).code_doppler)
+    chips_to_epoch = (epoch_time - slot.decoding_last_end_time) * (code_frequency + code_command)
     slot.epoch_decoder = slot.running_decoder
     slot.epoch_bit_synced = slot.decoding_bit_synced
     slot.epoch_code_phase = _code_phase_from_bit_edge(signal, slot) + chips_to_epoch
@@ -694,13 +694,13 @@ end
 # After the record
 
 # After the driver's loop step: move the replica to the record's end.
-function _advance_driver!(group::VTSlotGroup, slot::VTSlot, record::LoopRecord, words)
+function _advance_driver!(group::VTSlotGroup, slot::VTSlot, record::LoopRecord, nco_history)
     signal = group.driver_signal
     fs = _sampling_frequency_hz(record)
     code_frequency = ustrip(Hz, get_chip_rate(signal))
-    _, code_word = mean_nco_word(words, slot.driver_last_end_sample, record.sample_index)
+    code_command = ustrip(Hz, calc_mean_nco_command(nco_history, slot.driver_last_end_sample, record.sample_index).code_doppler)
     slot.chips_since_epoch +=
-        (record.sample_index - slot.driver_last_end_sample) / fs * (code_frequency + code_word)
+        (record.sample_index - slot.driver_last_end_sample) / fs * (code_frequency + code_command)
     slot.driver_last_end_sample = record.sample_index
     slot.driver_last_end_time = record.sample_index / fs
     slot.last_code_phase = record.code_phase
@@ -725,7 +725,7 @@ function _advance_decoding!(
     slot::VTSlot,
     record::LoopRecord,
     state::SatVectorPLLAndDLL,
-    words,
+    nco_history,
     driver::Bool,
 )
     if record.sync_change == SYNC_FOUND
@@ -734,7 +734,7 @@ function _advance_decoding!(
         slot.sync_fold_end = typemin(Int)
     end
     unwiped_after_sync = record.sync_change != SYNC_FOUND && record.fold_end == slot.sync_fold_end
-    _decode_record!(group, slot, record, state, words, driver, unwiped_after_sync)
+    _decode_record!(group, slot, record, state, nco_history, driver, unwiped_after_sync)
     code_length = get_code_length(group.decoding_signal)
     fs = _sampling_frequency_hz(record)
     slot.decoding_last_end_sample = record.sample_index
@@ -761,7 +761,7 @@ function _decode_record!(
     slot::VTSlot,
     record::LoopRecord,
     state::SatVectorPLLAndDLL,
-    words,
+    nco_history,
     driver::Bool,
     unwiped_after_sync::Bool,
 )
@@ -774,7 +774,7 @@ function _decode_record!(
             state.previous_replica_half,
             slot.prompt_history,
             record,
-            words,
+            nco_history,
             driver,
         ) :
         NaN

@@ -2,12 +2,12 @@
 # The scalar Doppler estimators: configuration, per-satellite state, and the
 # per-record `step_loop`, called by Tracking and by a hardware correlator's loop:
 #
-#     step_loop(estimator, state, record, words, landing_sample)
+#     step_loop!(tracking_loop, state, integration, nco_history, application_sample_index)
 #         -> (state, carrier_doppler, code_doppler)
 #
-# `words` answers `mean_nco_word(words, a, b)` (a `FixedNCOWord` in software, the
-# channel's `NCOTimeline` in hardware); `landing_sample` is the device sample the
-# fold's command takes effect at, `NO_LANDING_SAMPLE` for each record's end.
+# `nco_history` answers `calc_mean_nco_command(nco_history, a, b)` (a `ConstantNCOCommand` in software, the
+# channel's `NCOTimeline` in hardware); `application_sample_index` is the device sample the
+# batch's command takes effect at, `NO_LANDING_SAMPLE` for each integration's end.
 # ─────────────────────────────────────────────────────────────────────────────
 
 # The soft bits a record appended: a contiguous view of the bit buffer's vector.
@@ -21,11 +21,17 @@ const _NO_SOFT_BITS = Float32[]
 """
 $(SIGNATURES)
 
-One completed record as the loop-filter step sees it: the signal, the filtered
-(antenna-combined, normalised) correlator, the previous filtered prompt the FLL
-compares with, the record's span and block count, the band's sampling frequency,
-and `fold_end`, the end sample of the fold's last record, against which a landing
-sample is measured.
+The output of one coherent integration of one signal after post-correlation processing,
+ahead of the discriminators: one integrate-and-dump interval (Kaplan and Hegarty's
+predetection integration), its filtered correlator bank from one hardware dump or a sum
+of dumps, with the bookkeeping the loop needs.
+
+One completed integration as the loop-filter step sees it: the signal, the filtered
+(antenna-combined, normalised) correlator bank, the previous filtered prompt the FLL
+compares with, the integration's span and period count, the band's sampling frequency,
+and `fold_end`, where the loop issues its command: the `sample_index` of
+the last integration of its batch (the integrations a host steps before its next command
+takes effect), from which the command's delay to its application sample is measured.
 
 `integrated_code_blocks` must be at least 1: the carrier-loop staging sizes its
 phase-lock indicator's averages in records of that length and divides by it. A
@@ -405,31 +411,31 @@ function reset_estimator_state(
 end
 
 """
-    step_loop(estimator::ConventionalPLLAndDLL, state, record::LoopRecord, words,
-              landing_sample)
-        -> (state, carrier_doppler, code_doppler)
+    step_loop!(estimator::ScalarTrackingLoop, loop_state, integration::LoopRecord, nco_history,
+              application_sample_index)
+        -> (loop_state, carrier_doppler, code_doppler)
 
-One record through the conventional loop at the bandwidths of its
-[`CarrierLoopStage`](@ref), capped against the record's integration time; the DLL
-is normalised with the code word the record ran on, and the Dopplers are aided
-([`aid_dopplers`](@ref)). `landing_sample` is ignored:
-the command is assumed to act before the next record.
+One integration through the conventional loop at the bandwidths of its
+[`CarrierLoopStage`](@ref), capped against the coherent integration time; the DLL
+is normalised with the code command the integration ran on, and the Dopplers are aided
+([`calc_carrier_aided_dopplers`](@ref)). `application_sample_index` is ignored:
+the command is assumed to act before the next integration.
 
-A host hands every record of a satellite to `step_loop`, the driver's and its
-passengers' alike; only the driver's step the loop. A passenger record leaves the
-state as it is and returns the command in force at the landing sample (the
-record's end under `NO_LANDING_SAMPLE`), so applying it changes nothing.
+A host hands every integration of a satellite to `step_loop!`, the driver's and its
+passengers' alike; only the driver's step the loop. A passenger integration leaves the
+state as it is and returns the command in force at the application sample (the
+integration's end under `NO_LANDING_SAMPLE`), so applying it changes nothing.
 """
 @inline step_loop(
     estimator::ConventionalPLLAndDLL,
     state::SatConventionalPLLAndDLL,
     record::LoopRecord,
-    words,
-    landing_sample::Int64,
+    nco_history,
+    application_sample_index::Int64,
 ) =
     _is_driver_record(state, record) ?
-    _step_scalar_loop(estimator, state, record, words, landing_sample) :
-    _step_passenger(state, record, words, landing_sample)
+    _step_scalar_loop(estimator, state, record, nco_history, application_sample_index) :
+    _step_passenger(state, record, nco_history, application_sample_index)
 
 # Whether `record` belongs to the signal the scalar state was initialised with.
 @inline _is_driver_record(state, record::LoopRecord) = _is_driven_by(state, record.signal)
@@ -440,34 +446,31 @@ record's end under `NO_LANDING_SAMPLE`), so applying it changes nothing.
     state.driver == 0 || _signal_key(signal) == state.driver
 
 # A passenger record through a loop it does not close: the state unchanged and the
-# command in force where this record's command would land.
-@inline function _step_passenger(state, record::LoopRecord, words, landing_sample::Int64)
-    carrier_doppler, code_doppler = _command_in_force(record, words, landing_sample)
+# command in force where this record's command would take effect.
+@inline function _step_passenger(state, record::LoopRecord, nco_history, application_sample_index::Int64)
+    (; carrier_doppler, code_doppler) = get_nco_command(
+        nco_history,
+        application_sample_index == NO_LANDING_SAMPLE ? record.sample_index : application_sample_index,
+    )
     state, carrier_doppler, code_doppler
-end
-
-@inline function _command_in_force(record::LoopRecord, words, landing_sample::Int64)
-    landing = landing_sample == NO_LANDING_SAMPLE ? record.sample_index : landing_sample
-    carrier_doppler, code_doppler = mean_nco_word(words, landing, landing)
-    carrier_doppler * Hz, code_doppler * Hz
 end
 
 # One record's discriminators plus its integration time and centre sample.
 # `phase_error` (cycles) and `frequency_error` (Hz) feed the scalar carrier filter;
 # the frequency error is formed only if `form_fll` (while FLL-assisted), else zero.
-# The DLL's `code_error` is normalised with the code word the record ran on.
+# The DLL's `code_error` is normalised with the code command the record ran on.
 @inline function _record_discriminators(
     ::ConventionalPLLAndDLL,
     state::SatConventionalPLLAndDLL,
     record::LoopRecord,
-    words,
-    landing_sample::Int64;
+    nco_history,
+    application_sample_index::Int64;
     form_fll::Bool,
 )
     signal = record.signal
     integration_time = record.integrated_samples / record.sampling_frequency
     record_start = record.sample_index - record.integrated_samples
-    _, applied_code = mean_nco_word(words, record_start, record.sample_index)
+    applied_code = calc_mean_nco_command(nco_history, record_start, record.sample_index).code_doppler
     filtered_correlator = record.filtered_correlator
     frequency_error =
         form_fll ?
@@ -485,7 +488,7 @@ end
         code_error = dll_disc(
             signal,
             filtered_correlator,
-            applied_code * Hz,
+            applied_code,
             record.sampling_frequency,
         ),
         center = NaN,
@@ -525,13 +528,13 @@ end
 ) = SatConventionalPLLAndDLL(state; carrier_loop_filter, code_loop_filter, staging)
 
 # One record through a scalar loop (see `step_loop`).
-@inline function _step_scalar_loop(estimator, state, record::LoopRecord, words, landing_sample::Int64)
+@inline function _step_scalar_loop(estimator, state, record::LoopRecord, nco_history, application_sample_index::Int64)
     discriminators = _record_discriminators(
         estimator,
         state,
         record,
-        words,
-        landing_sample;
+        nco_history,
+        application_sample_index;
         form_fll = state.staging.stage == FLL_ASSISTED_PLL,
     )
     integration_time = discriminators.integration_time
@@ -580,7 +583,7 @@ end
                              code_loop_filter_bandwidth = nothing,
                              predict_landing = true)
 
-FLL-assisted PLL and DLL Doppler estimator for a replica whose NCO words are
+FLL-assisted PLL and DLL Doppler estimator for a replica whose NCO commands are
 applied with a known delay; the hardware-correlator receiver's default.
 
 It is the [`ConventionalAssistedPLLAndDLL`](@ref) (same filters, gains,
@@ -589,14 +592,14 @@ referenced to the device NCO. The one different default is the wide PLL bandwidt
 the narrow one ([`default_narrow_carrier_loop_filter_bandwidth`](@ref)), as a wider
 loop tolerates less command delay.
 
- 1. **Every record is attributed to the word that ran under it.** Both
-    discriminators are measured against the applied replica, so `applied word +
+ 1. **Every integration is attributed to the command that ran under it.** Both
+    discriminators are measured against the applied replica, so `applied command +
     FLL discriminator` is an *absolute* Doppler measurement; the DLL is
-    normalised with the applied code word. The conventional loop does this too.
- 2. **The correction is sized for the moment it lands.** The filter is fed the
-    discriminators *predicted at the new command's landing sample*: the phase
-    error (cycles) advanced by `∫ (f̂ − w(τ)) dτ` over the words already
-    scheduled, and the frequency measurement re-based onto the word running
+    normalised with the applied code command. The conventional loop does this too.
+ 2. **The correction is sized for the moment it takes effect.** The filter is fed the
+    discriminators *predicted at the new command's application sample*: the phase
+    error (cycles) advanced by `∫ (f̂ − w(τ)) dτ` over the commands already
+    scheduled, and the frequency measurement re-based onto the command running
     there.
 
 With zero delay step 2 is the identity and the estimator *is* the conventional
@@ -635,9 +638,9 @@ end
 
 Per-satellite state of an [`NCOReferencedPLLAndDLL`](@ref): handover Dopplers
 (the filters output offsets from them), both filters, their bandwidths, the centre
-sample of the last record (`NaN` before the first; the FLL measures between two
-prompts' centres, so its replica word is averaged over that span), and the driver key
-and staging as in [`SatConventionalPLLAndDLL`](@ref).
+sample of the last integration (`NaN` before the first; the FLL measures between two
+prompts' centres, so its replica command is averaged over that span), and the driver key
+and staging as in [`ScalarLoopState`](@ref).
 """
 struct SatNCOReferencedPLLAndDLL{CA<:ThirdOrderAssistedBilinearLF,CO<:AbstractLoopFilter}
     init_carrier_doppler::typeof(1.0Hz)
@@ -726,67 +729,59 @@ wrap_phase_error(phase_error; polarity::Real = 0) =
     rem(phase_error, iszero(polarity) ? 0.5 : 1.0, RoundNearest)
 
 # The phase error (cycles) the record would show `shift` samples later under the
-# scheduled words, integrated from the record's centre with the filter's Doppler
+# scheduled commands, integrated from the record's centre with the filter's Doppler
 # estimate before this record's update, folded as by `wrap_phase_error`.
 @inline function _predict_landing_phase_error(
     phase_error,
     polarity,
     state::SatNCOReferencedPLLAndDLL,
-    words,
+    nco_history,
     center,
     shift,
     integration_time,
     sampling_frequency,
 )
-    sampling_freq_hz = Float64(ustrip(Hz, uconvert(Hz, sampling_frequency)))
     carrier_loop_filter = state.carrier_loop_filter
-    f_hat = ustrip(
-        Hz,
-        uconvert(
-            Hz,
-            state.init_carrier_doppler +
-            carrier_loop_filter.x1 +
-            integration_time / 2 * carrier_loop_filter.x2,
-        ),
-    )
-    ramp_word = first(mean_nco_word(words, center, center + shift))
-    wrap_phase_error(phase_error + shift * (f_hat - ramp_word) / sampling_freq_hz; polarity)
+    f_hat = state.init_carrier_doppler + carrier_loop_filter.x1 +
+        integration_time / 2 * carrier_loop_filter.x2
+    scheduled_carrier_doppler = calc_mean_nco_command(nco_history, center, center + shift).carrier_doppler
+    wrap_phase_error(phase_error + ustrip(NoUnits, shift * (f_hat - scheduled_carrier_doppler) / sampling_frequency); polarity)
 end
 
 """
-    step_loop(estimator::NCOReferencedPLLAndDLL, state, record::LoopRecord, words,
-              landing_sample)
-        -> (state, carrier_doppler, code_doppler)
+    step_loop!(estimator::DelayCompensatedTrackingLoop, loop_state, integration::LoopRecord, nco_history,
+              application_sample_index)
+        -> (loop_state, carrier_doppler, code_doppler)
 
-One record through the NCO-referenced loop. `words` are the replica words the
-record ran on; `landing_sample` is where this fold's command lands
-(`NO_LANDING_SAMPLE`: at the record's end). See [`NCOReferencedPLLAndDLL`](@ref).
-Passenger records are handled as by the conventional loop.
+One integration through the NCO-referenced loop. `nco_history` describes the replica commands the
+integration ran on; `application_sample_index` is where this batch's command takes effect
+(`NO_LANDING_SAMPLE`: at the integration's end). See [`DelayCompensatedTrackingLoop`](@ref).
+Passenger integrations are handled as by the conventional loop.
 """
 @inline step_loop(
     estimator::NCOReferencedPLLAndDLL,
     state::SatNCOReferencedPLLAndDLL,
     record::LoopRecord,
-    words,
-    landing_sample::Int64,
+    nco_history,
+    application_sample_index::Int64,
 ) =
     _is_driver_record(state, record) ?
-    _step_scalar_loop(estimator, state, record, words, landing_sample) :
-    _step_passenger(state, record, words, landing_sample)
+    _step_scalar_loop(estimator, state, record, nco_history, application_sample_index) :
+    _step_passenger(state, record, nco_history, application_sample_index)
 
 @inline function _record_discriminators(
     estimator::NCOReferencedPLLAndDLL,
     state::SatNCOReferencedPLLAndDLL,
     record::LoopRecord,
-    words,
-    landing_sample::Int64;
+    nco_history,
+    application_sample_index::Int64;
     form_fll::Bool,
 )
     signal = record.signal
     sampling_frequency = record.sampling_frequency
     previous_center = state.previous_record_center
     # Every record of the fold maps onto the delay-free loop's record this far ahead.
-    shift = landing_sample == NO_LANDING_SAMPLE ? 0 : landing_sample - record.fold_end
+    shift = application_sample_index == NO_LANDING_SAMPLE ? 0 : application_sample_index - record.fold_end
     record_end = record.sample_index
     record_samples = record.integrated_samples
     record_start = record_end - record_samples
@@ -794,7 +789,8 @@ Passenger records are handled as by the conventional loop.
     integration_time = record_samples / sampling_frequency
     filtered_correlator = record.filtered_correlator
 
-    applied_carrier, applied_code = mean_nco_word(words, record_start, record_end)
+    nco_command = calc_mean_nco_command(nco_history, record_start, record_end)
+    applied_carrier, applied_code = nco_command.carrier_doppler, nco_command.code_doppler
     # Discriminators against the applied replica; the FLL's only if `form_fll`.
     phase_error = pll_disc(signal, filtered_correlator; polarity = record.carrier_phase_polarity)
     frequency_error =
@@ -812,26 +808,27 @@ Passenger records are handled as by the conventional loop.
             phase_error,
             record.carrier_phase_polarity,
             state,
-            words,
+            nco_history,
             center,
             shift,
             integration_time,
             sampling_frequency,
         )
-        # Re-base the FLL reading from the word between the prompts' centres onto
-        # the word running `shift` samples ahead.
-        fll_word =
+        # Re-base the FLL reading from the command between the prompts' centres onto
+        # the command running `shift` samples ahead.
+        fll_command =
             isnan(previous_center) ? applied_carrier :
-            first(mean_nco_word(words, previous_center, center))
-        landing_word = first(mean_nco_word(words, record_start + shift, record_end + shift))
-        form_fll && (frequency_error += (fll_word - landing_word) * Hz)
+            calc_mean_nco_command(nco_history, previous_center, center).carrier_doppler
+        application_command =
+            calc_mean_nco_command(nco_history, record_start + shift, record_end + shift).carrier_doppler
+        form_fll && (frequency_error += fll_command - application_command)
     end
 
     (;
         integration_time,
         phase_error,
         frequency_error,
-        code_error = dll_disc(signal, filtered_correlator, applied_code * Hz, sampling_frequency),
+        code_error = dll_disc(signal, filtered_correlator, applied_code, sampling_frequency),
         center,
     )
 end
@@ -891,12 +888,12 @@ phase_locked(state::Union{SatConventionalPLLAndDLL,SatNCOReferencedPLLAndDLL}) =
     phase_lock_indicator(state) >= _PHASE_LOCK_THRESHOLD
 
 """
-    carrier_phase_correction(state, words, sample, sampling_frequency) -> Float64
+    calc_carrier_phase_correction(loop_state, nco_history, sample_index, sampling_frequency) -> Float64
 
 The carrier phase (cycles) the loop estimates the incoming carrier to lead the
-replica by at `sample` (of the records' grid at `sampling_frequency`), with
-`words` the words the replica ran on up to there, an [`NCOTimeline`](@ref) or
-a [`FixedNCOWord`](@ref). The replica's carrier phase plus this is the loop's
+replica by at `sample_index` (of the integrations' grid at `sampling_frequency`), with
+`nco_history` describing the commands the replica ran on up to there, an [`NCOTimeline`](@ref) or
+a [`ConstantNCOCommand`](@ref). The replica's carrier phase plus this is the loop's
 estimate of the incoming carrier phase, the carrier-phase measurement a host
 reports (RINEX `L`).
 
@@ -928,7 +925,7 @@ at zero on the phase-locked scalar loop's replica.
 """
 carrier_phase_correction(
     ::Union{SatConventionalPLLAndDLL,SatNCOReferencedPLLAndDLL},
-    words,
+    nco_history,
     sample,
     sampling_frequency,
 ) = 0.0

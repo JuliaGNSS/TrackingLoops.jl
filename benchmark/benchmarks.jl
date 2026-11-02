@@ -26,8 +26,8 @@ const SUITE = BenchmarkGroup()
 # the signals' tuple.
 step_members(estimator, ::Tuple{}) = nothing
 function step_members(estimator, steps::Tuple)
-    for (state, record, words) in first(steps)
-        TrackingLoops._step_satellite(estimator, state, record, words, NO_LANDING_SAMPLE)
+    for (state, record, nco_history) in first(steps)
+        TrackingLoops._step_satellite(estimator, state, record, nco_history, NO_LANDING_SAMPLE)
     end
     step_members(estimator, Base.tail(steps))
 end
@@ -55,12 +55,12 @@ for (name, signals) in (("GPS L1 C/A", (GPSL1CA(),)), ("GPS L1 C/A and L2C", (GP
         map(channels) do sat
             num_samples = record_ms(sat.signal) * SAMPLES_PER_MS
             record_end = sample + num_samples
-            words = sim_words(sat, NO_LANDING_SAMPLE)
+            nco_history = sim_nco_history(sat, NO_LANDING_SAMPLE)
             correlator, = simulate_correlator(sat, rx.truth, sim_time(rx, record_end), num_samples,
-                record_end, words)
+                record_end, nco_history)
             record = with_cn0(LoopRecord(sat.signal, correlator, sat.previous_prompt, num_samples,
                 record_end, record_end, 1, SIM_FS), 45.0)
-            (sat.state, record, words)
+            (sat.state, record, nco_history)
         end
     end
     SUITE["member step"]["$num_satellites members, $name"] =

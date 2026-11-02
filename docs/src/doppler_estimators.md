@@ -7,12 +7,12 @@ created with [`init_estimator_state`](@ref). Every estimator is stepped with the
 same call,
 
 ```julia
-state, carrier_doppler, code_doppler = step_loop(estimator, state, record, words, landing_sample)
+state, carrier_doppler, code_doppler = step_loop(estimator, state, record, nco_history, application_sample_index)
 ```
 
-where `record` is a [`LoopRecord`](@ref), `words` is the replica frequency the
-record was produced under (a [`FixedNCOWord`](@ref) for a software correlator,
-the channel's [`NCOTimeline`](@ref) for a hardware one) and `landing_sample` is
+where `integration` is a [`LoopRecord`](@ref), `nco_history` describes the replica frequency
+that was applied while the integration was produced (a [`ConstantNCOCommand`](@ref) for a software correlator,
+the channel's [`NCOTimeline`](@ref) for a hardware one) and `application_sample_index` is
 the sample the new command takes effect at, or [`NO_LANDING_SAMPLE`](@ref) for
 "at the end of each record".
 
@@ -26,9 +26,9 @@ unchanged and the command in force.
 - [`ConventionalAssistedPLLAndDLL`](@ref): the same with an FLL assisting the
   PLL until phase lock (see [Carrier-loop staging](@ref)), to pull in larger
   initial frequency errors. The default in Tracking.jl.
-- [`NCOReferencedPLLAndDLL`](@ref): stays stable when its correction takes
-  effect only several records later, as with a hardware NCO. With a fixed word
-  and no landing sample it is the FLL-assisted conventional loop at the same
+- [`DelayCompensatedTrackingLoop`](@ref): stays stable when its correction takes
+  effect only several integrations later, as with a hardware NCO. With a fixed command
+  and no application sample it is the FLL-assisted conventional loop at the same
   bandwidths.
 
 The bandwidth rules ([`default_wide_carrier_loop_filter_bandwidth`](@ref),
@@ -100,8 +100,8 @@ has read lock ([`phase_locked`](@ref): at least 0.5, an RMS phase error of about
 loop](@ref vector-carrier).
 
 A wider loop tolerates less command delay: at 50 Hz the conventional loop holds
-through three records of delay. The [`NCOReferencedPLLAndDLL`](@ref), meant for
-hardware correlators whose commands land records later, therefore pulls in at
+through three integrations of delay. The [`DelayCompensatedTrackingLoop`](@ref), meant for
+hardware correlators whose commands take effect integrations later, therefore pulls in at
 the narrow 18 Hz by default.
 
 ```@autodocs

@@ -32,9 +32,9 @@ end
     estimator = VectorPLLAndDLL(GPSL1CA(); max_satellites_per_signal = 2)
     nav = estimator.navigation
     group = nav.groups[1]
-    words = FixedNCOWord(100.0, 0.1)
+    nco_history = ConstantNCOCommand(100.0Hz, 0.1Hz)
     state = init_estimator_state(estimator, GPSL1CA(), 100.0Hz, 0.1Hz)
-    state, = step_loop(estimator, state, engine_record(7, 4000), words, NO_LANDING_SAMPLE)
+    state, = step_loop(estimator, state, engine_record(7, 4000), nco_history, NO_LANDING_SAMPLE)
     @test (state.slot_index, state.registration) == (1, 1)
     slot = group.slots[1]
     @test slot.occupied && slot.prn == 7 && slot.running_decoder.prn == 7
@@ -44,23 +44,23 @@ end
     @test nav.cycle_epoch == 0 && nav.pending_epoch == 1
     @test slot.driver_last_end_sample == 4000
     # Later records keep the slot.
-    state, = step_loop(estimator, state, engine_record(7, 8000), words, NO_LANDING_SAMPLE)
+    state, = step_loop(estimator, state, engine_record(7, 8000), nco_history, NO_LANDING_SAMPLE)
     @test nav.registrations == 1
     # Another satellite takes the next slot.
     other = init_estimator_state(estimator, GPSL1CA(), 50.0Hz, 0.05Hz)
-    other, = step_loop(estimator, other, engine_record(9, 8000), words, NO_LANDING_SAMPLE)
+    other, = step_loop(estimator, other, engine_record(9, 8000), nco_history, NO_LANDING_SAMPLE)
     @test other.slot_index == 2 && group.slots[2].prn == 9
     # A fresh state of a PRN already held — the satellite re-acquired — takes its slot
     # over and restarts its bit clock; the old state, of an older registration,
     # registers anew.
     reacquired = init_estimator_state(estimator, GPSL1CA(), 100.0Hz, 0.1Hz)
-    reacquired, = step_loop(estimator, reacquired, engine_record(7, 12_000), words, NO_LANDING_SAMPLE)
+    reacquired, = step_loop(estimator, reacquired, engine_record(7, 12_000), nco_history, NO_LANDING_SAMPLE)
     @test reacquired.slot_index == 1 && reacquired.registration == 3
     @test slot.registration == 3
     @test isnothing(slot.running_decoder.num_bits_since_time_reference)
     # A third satellite finds no free slot and grows the group.
     third = init_estimator_state(estimator, GPSL1CA(), 10.0Hz, 0.0Hz)
-    third, = step_loop(estimator, third, engine_record(11, 12_000), words, NO_LANDING_SAMPLE)
+    third, = step_loop(estimator, third, engine_record(11, 12_000), nco_history, NO_LANDING_SAMPLE)
     @test third.slot_index == 3 && length(group.slots) == 3
 end
 
@@ -76,14 +76,14 @@ b1c_subframe1(prn, soh) = Float32[
     # B1C syncs on a PRN codeword, which must be the new satellite's.
     estimator = VectorPLLAndDLL(BeiDouB1C_P() => BeiDouB1C_D(); max_satellites_per_signal = 1)
     group = estimator.navigation.groups[1]
-    words = FixedNCOWord(100.0, 0.1)
+    nco_history = ConstantNCOCommand(100.0Hz, 0.1Hz)
     state = init_estimator_state(estimator, BeiDouB1C_P(), 100.0Hz, 0.1Hz)
-    state, = step_loop(estimator, state, engine_record(19, 4000; signal = BeiDouB1C_P()), words, NO_LANDING_SAMPLE)
+    state, = step_loop(estimator, state, engine_record(19, 4000; signal = BeiDouB1C_P()), nco_history, NO_LANDING_SAMPLE)
     slot = group.slots[1]
     @test slot.running_decoder.prn == 19
     slot.occupied = false
     other = init_estimator_state(estimator, BeiDouB1C_P(), 100.0Hz, 0.1Hz)
-    other, = step_loop(estimator, other, engine_record(30, 8000; signal = BeiDouB1C_P()), words, NO_LANDING_SAMPLE)
+    other, = step_loop(estimator, other, engine_record(30, 8000; signal = BeiDouB1C_P()), nco_history, NO_LANDING_SAMPLE)
     @test other.slot_index == 1 && slot.running_decoder.prn == 30
     # Subframe 1 at both ends of a frame is all the sync reads.
     frame = [b1c_subframe1(30, 10); ones(Float32, 1728); b1c_subframe1(30, 11)]
@@ -112,10 +112,10 @@ function take_snapshot!(nav, group, slot, decoder, epoch_sample; blocks, fractio
     slot.last_code_phase = driver_phase
     slot.driver_last_end_sample = end_sample
     slot.driver_last_end_time = end_sample / fs
-    words = FixedNCOWord(0.0, code_doppler)
+    nco_history = ConstantNCOCommand(0.0Hz, code_doppler * Hz)
     record = engine_record(3, epoch_sample + 4000; signal = group.driver_signal)
-    TL._snapshot_driver!(nav, group, slot, group.prototype, record, words)
-    TL._snapshot_decoding!(nav, group, slot, record, words)
+    TL._snapshot_driver!(nav, group, slot, group.prototype, record, nco_history)
+    TL._snapshot_decoding!(nav, group, slot, record, nco_history)
     TL._complete_snapshot!(nav, group, slot)
     slot.decoder.num_bits_since_time_reference, slot.code_phase
 end
@@ -165,8 +165,8 @@ end
     slot.driver_last_end_sample = slot.decoding_last_end_sample = 300_000
     slot.driver_last_end_time = slot.decoding_last_end_time = 300_000 / fs
     record = engine_record(3, 304_000)
-    TL._snapshot_driver!(nav, group, slot, group.prototype, record, FixedNCOWord(0.0, 0.0))
-    TL._snapshot_decoding!(nav, group, slot, record, FixedNCOWord(0.0, 0.0))
+    TL._snapshot_driver!(nav, group, slot, group.prototype, record, ConstantNCOCommand(0.0Hz, 0.0Hz))
+    TL._snapshot_decoding!(nav, group, slot, record, ConstantNCOCommand(0.0Hz, 0.0Hz))
     TL._complete_snapshot!(nav, group, slot)
     @test nav.num_snapshots == 0
     @test slot.driver_epoch == slot.decoding_epoch == typemin(Int)
@@ -254,20 +254,20 @@ end
 @testset "Satellites stepped in turn: the last to reach the epoch runs its cycle" begin
     estimator = VectorPLLAndDLL(GPSL1CA())
     nav = estimator.navigation
-    words = FixedNCOWord(100.0, 0.1)
+    nco_history = ConstantNCOCommand(100.0Hz, 0.1Hz)
     states = [init_estimator_state(estimator, GPSL1CA(), 100.0Hz, 0.1Hz) for _ = 1:3]
     prns = (3, 5, 7)
     for k = 1:99, i = 1:3
-        states[i], = step_loop(estimator, states[i], engine_record(prns[i], 4000k), words, NO_LANDING_SAMPLE)
+        states[i], = step_loop(estimator, states[i], engine_record(prns[i], 4000k), nco_history, NO_LANDING_SAMPLE)
     end
     # The first epoch is at sample 0, the start of the first records; the next at 0.1 s.
     @test nav.cycle_id == 1 && nav.cycle_epoch == 0
     for i = 1:2
-        states[i], = step_loop(estimator, states[i], engine_record(prns[i], 400_000 + 4000), words, NO_LANDING_SAMPLE)
+        states[i], = step_loop(estimator, states[i], engine_record(prns[i], 400_000 + 4000), nco_history, NO_LANDING_SAMPLE)
         @test nav.cycle_id == 1
         @test nav.num_snapshots == i
     end
-    states[3], = step_loop(estimator, states[3], engine_record(prns[3], 400_000 + 4000), words, NO_LANDING_SAMPLE)
+    states[3], = step_loop(estimator, states[3], engine_record(prns[3], 400_000 + 4000), nco_history, NO_LANDING_SAMPLE)
     @test nav.cycle_id == 2 && nav.cycle_epoch == 1 && nav.pending_epoch == 2
     # The last one took its cycle up on the spot; the others do on their next record.
     @test states[3].cycle_id == 2
@@ -275,11 +275,11 @@ end
     # A satellite that falls behind holds the cycle up until the others are past the
     # epoch after: then the overdue cycle runs without it.
     for k = 102:300, i = 1:2
-        states[i], = step_loop(estimator, states[i], engine_record(prns[i], 4000k), words, NO_LANDING_SAMPLE)
+        states[i], = step_loop(estimator, states[i], engine_record(prns[i], 4000k), nco_history, NO_LANDING_SAMPLE)
     end
     @test nav.cycle_id == 2
     @test nav.num_snapshots == 2
-    states[1], = step_loop(estimator, states[1], engine_record(prns[1], 4000 * 301), words, NO_LANDING_SAMPLE)
+    states[1], = step_loop(estimator, states[1], engine_record(prns[1], 4000 * 301), nco_history, NO_LANDING_SAMPLE)
     @test nav.cycle_id == 3 && nav.cycle_epoch == 2
     @test !nav.groups[1].slots[3].in_cycle
 end
@@ -287,25 +287,25 @@ end
 @testset "A satellite joining past the pending epoch does not skip it" begin
     estimator = VectorPLLAndDLL(GPSL1CA())
     nav = estimator.navigation
-    words = FixedNCOWord(100.0, 0.1)
+    nco_history = ConstantNCOCommand(100.0Hz, 0.1Hz)
     a = init_estimator_state(estimator, GPSL1CA(), 100.0Hz, 0.1Hz)
     for k = 1:99
-        a, = step_loop(estimator, a, engine_record(3, 4000k), words, NO_LANDING_SAMPLE)
+        a, = step_loop(estimator, a, engine_record(3, 4000k), nco_history, NO_LANDING_SAMPLE)
     end
     @test nav.pending_epoch == 1
     # Stepped first in a chunk that spans the epoch, a newcomer starts past it…
     b = init_estimator_state(estimator, GPSL1CA(), 50.0Hz, 0.05Hz)
-    b, = step_loop(estimator, b, engine_record(5, 4000 * 102), words, NO_LANDING_SAMPLE)
+    b, = step_loop(estimator, b, engine_record(5, 4000 * 102), nco_history, NO_LANDING_SAMPLE)
     @test nav.pending_epoch == 1
     @test nav.groups[1].slots[2].first_epoch == 2
     # …and the satellite that was due at it still runs it.
-    a, = step_loop(estimator, a, engine_record(3, 4000 * 101), words, NO_LANDING_SAMPLE)
+    a, = step_loop(estimator, a, engine_record(3, 4000 * 101), nco_history, NO_LANDING_SAMPLE)
     @test nav.cycle_epoch == 1 && nav.pending_epoch == 2
     # After a gap in every satellite's records the epochs move on to where they resume.
-    a, = step_loop(estimator, a, engine_record(3, 4000 * 1000), words, NO_LANDING_SAMPLE)
-    b, = step_loop(estimator, b, engine_record(5, 4000 * 1000), words, NO_LANDING_SAMPLE)
-    a, = step_loop(estimator, a, engine_record(3, 4000 * 1001), words, NO_LANDING_SAMPLE)
-    b, = step_loop(estimator, b, engine_record(5, 4000 * 1001), words, NO_LANDING_SAMPLE)
+    a, = step_loop(estimator, a, engine_record(3, 4000 * 1000), nco_history, NO_LANDING_SAMPLE)
+    b, = step_loop(estimator, b, engine_record(5, 4000 * 1000), nco_history, NO_LANDING_SAMPLE)
+    a, = step_loop(estimator, a, engine_record(3, 4000 * 1001), nco_history, NO_LANDING_SAMPLE)
+    b, = step_loop(estimator, b, engine_record(5, 4000 * 1001), nco_history, NO_LANDING_SAMPLE)
     @test nav.cycle_epoch == 10
 end
 
@@ -315,14 +315,14 @@ end
     estimator = VectorPLLAndDLL(GPSL1CA())
     nav = estimator.navigation
     slots = nav.groups[1].slots
-    words = FixedNCOWord(100.0, 0.1)
+    nco_history = ConstantNCOCommand(100.0Hz, 0.1Hz)
     prns = (3, 5, 7)
     states = [init_estimator_state(estimator, GPSL1CA(), 100.0Hz, 0.1Hz) for _ in prns]
     cycles = []
     function step_chunk!(k, sats = 1:3)
         for i in sats, j = k-3:k
             id = nav.cycle_id
-            states[i], = step_loop(estimator, states[i], engine_record(prns[i], 4000j), words, NO_LANDING_SAMPLE)
+            states[i], = step_loop(estimator, states[i], engine_record(prns[i], 4000j), nco_history, NO_LANDING_SAMPLE)
             nav.cycle_id == id ||
                 push!(cycles, (; epoch = nav.cycle_epoch, time = j / 1000, in_cycle = [s.in_cycle for s in slots[1:3]]))
         end
@@ -358,12 +358,12 @@ end
     estimator = VectorPLLAndDLL(GPSL1CA())
     nav = estimator.navigation
     group = nav.groups[1]
-    words = FixedNCOWord(100.0, 0.1)
+    nco_history = ConstantNCOCommand(100.0Hz, 0.1Hz)
     a = init_estimator_state(estimator, GPSL1CA(), 100.0Hz, 0.1Hz)
     b = init_estimator_state(estimator, GPSL1CA(), 50.0Hz, 0.05Hz)
     for k = 1:10
-        a, = step_loop(estimator, a, engine_record(3, 4000k), words, NO_LANDING_SAMPLE)
-        b, = step_loop(estimator, b, engine_record(5, 4000k), words, NO_LANDING_SAMPLE)
+        a, = step_loop(estimator, a, engine_record(3, 4000k), nco_history, NO_LANDING_SAMPLE)
+        b, = step_loop(estimator, b, engine_record(5, 4000k), nco_history, NO_LANDING_SAMPLE)
     end
     # `b` is a member of the vector loop, in the slot and in the state its host keeps.
     slot = group.slots[b.slot_index]
@@ -372,14 +372,14 @@ end
     # Its records stop for longer than two cycles: a cycle drops it and releases it, but
     # only in the slot — the host never hands the satellite the release.
     for k = 11:400
-        a, = step_loop(estimator, a, engine_record(3, 4000k), words, NO_LANDING_SAMPLE)
+        a, = step_loop(estimator, a, engine_record(3, 4000k), nco_history, NO_LANDING_SAMPLE)
     end
     @test !slot.occupied
     @test !slot.estimator_state.in_vector_loop
     @test b.in_vector_loop
     # Its records resume: it registers anew, and takes up the release it missed, its
     # scalar loop re-seeded from the replica's Dopplers.
-    resumed = FixedNCOWord(120.0, 0.12)
+    resumed = ConstantNCOCommand(120.0Hz, 0.12Hz)
     b, = step_loop(estimator, b, engine_record(5, 4000 * 401), resumed, NO_LANDING_SAMPLE)
     @test slot.occupied
     @test !b.in_vector_loop
@@ -410,34 +410,34 @@ end
 @testset "A record of each role" begin
     estimator = VectorPLLAndDLL(GPSL1C_P() => GPSL1CA())
     nav = estimator.navigation
-    words = FixedNCOWord(100.0, 0.1)
+    nco_history = ConstantNCOCommand(100.0Hz, 0.1Hz)
     state = init_estimator_state(estimator, GPSL1C_P(), 100.0Hz, 0.1Hz)
     # The data component's record comes first: it registers the satellite and leaves
     # its loop alone, returning the command in force.
-    stepped, carrier, code = step_loop(estimator, state, engine_record(7, 4000; signal = GPSL1CA()), words, NO_LANDING_SAMPLE)
+    stepped, carrier, code = step_loop(estimator, state, engine_record(7, 4000; signal = GPSL1CA()), nco_history, NO_LANDING_SAMPLE)
     @test (stepped.slot_index, stepped.registration) == (1, 1)
     @test stepped.inner === state.inner
     @test (carrier, code) == (100.0Hz, 0.1Hz)
     @test nav.groups[1].slots[1].decoding_last_end_sample == 4000
-    # Under a landing sample the command in force is the one there.
+    # Under a application sample the command in force is the one there.
     timeline = NCOTimeline()
-    reset_timeline!(timeline, 100.0, 0.1)
-    schedule_word!(timeline, 6000, 120.0, 0.12)
+    reset_timeline!(timeline, 100.0Hz, 0.1Hz)
+    schedule_command!(timeline, 6000, 120.0Hz, 0.12Hz)
     _, carrier, code = step_loop(estimator, stepped, engine_record(7, 5000; signal = GPSL1CA()), timeline, Int64(7000))
     @test (carrier, code) == (120.0Hz, 0.12Hz)
     # The pilot's record steps the loop on the same slot.
-    driven, = step_loop(estimator, stepped, engine_record(7, 40_000; n = 40_000, signal = GPSL1C_P()), words, NO_LANDING_SAMPLE)
+    driven, = step_loop(estimator, stepped, engine_record(7, 40_000; n = 40_000, signal = GPSL1C_P()), nco_history, NO_LANDING_SAMPLE)
     @test driven.slot_index == 1 && nav.registrations == 1
     @test nav.groups[1].slots[1].driver_last_end_sample == 40_000
     # A passenger the estimator does not decode is ignored; a driver it does not range
     # on is an error, as is a satellite stepped with another satellite's driver.
     plain = VectorPLLAndDLL(GPSL1CA())
     l1 = init_estimator_state(plain, GPSL1CA(), 100.0Hz, 0.1Hz)
-    ignored, carrier, = step_loop(plain, l1, engine_record(7, 4000; signal = GalileoE1B()), words, NO_LANDING_SAMPLE)
+    ignored, carrier, = step_loop(plain, l1, engine_record(7, 4000; signal = GalileoE1B()), nco_history, NO_LANDING_SAMPLE)
     @test ignored === l1 && carrier == 100.0Hz
     galileo = init_estimator_state(plain, GalileoE1B(), 100.0Hz, 0.1Hz)
-    @test_throws "not built for GalileoE1B" step_loop(plain, galileo, engine_record(7, 4000; signal = GalileoE1B()), words, NO_LANDING_SAMPLE)
-    @test_throws "ranges on as a driver" step_loop(plain, galileo, engine_record(7, 4000), words, NO_LANDING_SAMPLE)
+    @test_throws "not built for GalileoE1B" step_loop(plain, galileo, engine_record(7, 4000; signal = GalileoE1B()), nco_history, NO_LANDING_SAMPLE)
+    @test_throws "ranges on as a driver" step_loop(plain, galileo, engine_record(7, 4000), nco_history, NO_LANDING_SAMPLE)
 end
 
 @testset "Another pair's data component is a passenger, not a decoding record" begin
@@ -446,16 +446,16 @@ end
     # satellite would re-register on the two groups by turns.
     estimator = VectorPLLAndDLL(GPSL1CA(), GPSL1C_P() => GPSL1C_D())
     nav = estimator.navigation
-    words = FixedNCOWord(100.0, 0.1)
+    nco_history = ConstantNCOCommand(100.0Hz, 0.1Hz)
     state = init_estimator_state(estimator, GPSL1CA(), 100.0Hz, 0.1Hz)
-    state, = step_loop(estimator, state, engine_record(7, 4000), words, NO_LANDING_SAMPLE)
+    state, = step_loop(estimator, state, engine_record(7, 4000), nco_history, NO_LANDING_SAMPLE)
     for k = 1:300
         passenger = engine_record(7, 40_000k; n = 40_000, signal = GPSL1C_D())
-        stepped, carrier, code = step_loop(estimator, state, passenger, words, NO_LANDING_SAMPLE)
+        stepped, carrier, code = step_loop(estimator, state, passenger, nco_history, NO_LANDING_SAMPLE)
         @test stepped === state
         @test (carrier, code) == (100.0Hz, 0.1Hz)
         for j = 1:10
-            state, = step_loop(estimator, state, engine_record(7, 40_000(k - 1) + 4000j), words, NO_LANDING_SAMPLE)
+            state, = step_loop(estimator, state, engine_record(7, 40_000(k - 1) + 4000j), nco_history, NO_LANDING_SAMPLE)
         end
     end
     @test nav.registrations == 1
@@ -482,7 +482,7 @@ TL.estimate_cn0(estimator::FixedCN0Estimator, integration_time) = estimator.dbhz
         for k = 1:101
             output = CorrelatorOutput(engine_correlator(4000.0), 4000, 4000k, 0.0)
             record = LoopRecord(GPSL1CA(), engine_correlator(), output, loop, 4e6Hz; prn = 7)
-            state, = step_loop(estimator, state, record, FixedNCOWord(100.0, 0.1), NO_LANDING_SAMPLE)
+            state, = step_loop(estimator, state, record, ConstantNCOCommand(100.0Hz, 0.1Hz), NO_LANDING_SAMPLE)
         end
         slot = nav.groups[1].slots[1]
         @test slot.snapshot_epoch == 1
