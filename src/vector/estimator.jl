@@ -41,7 +41,7 @@ once it is released. In the vector loop (see [The carrier in the vector
 loop](@ref vector-carrier)):
 
   - the navigation filter alone sets the carrier NCO, to its predicted Doppler at the
-    middle of the record the command lands on;
+    middle of the integration the command takes effect on;
   - a residual PLL (`TrackingLoops.ResidualPLL`) follows the carrier on the prompts the
     NCO leaves, without steering it; the scalar loop, its staging included, stands
     still. [`phase_lock_indicator`](@ref) and [`phase_locked`](@ref) are the residual
@@ -68,9 +68,9 @@ the residual PLL follows a manoeuvre by itself: a third-order loop's error to a 
 0.5 g manoeuvre built up over two seconds, 43° at 5 Hz. Narrower suits a gentler
 platform or `motion_model_order = 3`.
 
-The latest cycle's commands are taken up on the next driver record, sized for where
-they land: at `landing_sample`, or at the record's end under `NO_LANDING_SAMPLE`. A
-record of any other signal returns the command in force there.
+The latest cycle's commands are taken up on the next driver integration, sized for where
+they take effect: at `application_sample_index`, or at the integration's end under `NO_LANDING_SAMPLE`. A
+integration of any other signal returns the command in force there.
 
 `inner` must have an FLL-assisted carrier filter, which pulls a released satellite in
 again: a `ConventionalPLLAndDLL{ThirdOrderAssistedBilinearLF}` (what
@@ -240,8 +240,8 @@ Re-seed the inner loop from the converged Dopplers, zero the accumulators and dr
 the code correction, keeping `in_vector_loop`, the carrier ramp, the residual PLL and
 the satellite's place in the navigation engine. The converged Dopplers already contain
 the code correction, so keeping it would apply it twice; the replica was still steered
-by it, so the correction history and landing lead are kept. The carrier ramp replaces
-the inner loop's carrier word rather than adding to it, so it stays.
+by it, so the correction history and the feedback delay are kept. The carrier ramp replaces
+the inner loop's carrier command rather than adding to it, so it stays.
 """
 reset_estimator_state(
     estimator::VectorPLLAndDLL,
@@ -264,14 +264,14 @@ phase_lock_indicator(state::SatVectorPLLAndDLL) =
     phase_lock_indicator(state.inner)
 phase_locked(state::SatVectorPLLAndDLL) =
     state.in_vector_loop ? state.residual_pll.lock.locked : phase_locked(state.inner)
-function carrier_phase_correction(state::SatVectorPLLAndDLL, words, sample, sampling_frequency)
+function carrier_phase_correction(state::SatVectorPLLAndDLL, nco_history, sample, sampling_frequency)
     residual_pll = state.residual_pll
     state.in_vector_loop || return 0.0
     # Both are set by the first driver record.
     isnan(residual_pll.prompt_center) && return 0.0
     isnan(first(state.previous_replica_half)) && return 0.0
     fs = Float64(ustrip(Hz, sampling_frequency))
-    _residual_phase_after(residual_pll, state.ramp, state.previous_replica_half, sample / fs, fs, words)
+    _residual_phase_after(residual_pll, state.ramp, state.previous_replica_half, sample / fs, fs, nco_history)
 end
 
 
@@ -308,18 +308,16 @@ _release_from_vector_loop(state::SatVectorPLLAndDLL) =
         residual_pll_loop_filter_bandwidth = state.residual_pll.bandwidth,
     )
 
-# `_release_from_vector_loop` with the inner loop re-seeded at the sample `landing`
-# (records' grid at `fs`, Hz) where the release lands: at the residual PLL's estimate of
+# `_release_from_vector_loop` with the inner loop re-seeded at the sample `application_sample_index`
+# (integrations' grid at `fs`, Hz) where the release takes effect: at the residual PLL's estimate of
 # the incoming Doppler (ramp plus residual) and its rate, which a third-order carrier
 # filter starts from. A residual PLL out of lock (or never stepped) knows no better than
-# the filter, so then the replica's carrier word there and the ramp's rate. The code
-# starts from the replica's code word. Unlike a reset, it restarts the staging, so the
+# the filter, so then the replica's carrier command there and the ramp's rate. The code
+# starts from the replica's code command. Unlike a reset, it restarts the staging, so the
 # scalar loop pulls in again FLL-assisted at the wide bandwidth.
-function _hand_over_to_scalar_loop(state::SatVectorPLLAndDLL, words, landing, fs)
-    carrier_word, code_word = mean_nco_word(words, landing, landing)
-    carrier_doppler = carrier_word * Hz
-    code_doppler = code_word * Hz
-    time = landing / fs
+function _hand_over_to_scalar_loop(state::SatVectorPLLAndDLL, nco_history, application_sample_index, fs)
+    (; carrier_doppler, code_doppler) = get_nco_command(nco_history, application_sample_index)
+    time = application_sample_index / fs
     ramp, residual_pll = state.ramp, state.residual_pll
     rate = ramp.rate
     if residual_pll.lock.locked && !isnan(residual_pll.prompt_center)
@@ -365,14 +363,14 @@ function _set_vector_commands(
     code_freq_update,
     ramp::CarrierRamp,
     landing_lead,
-    words,
-    landing,
+    nco_history,
+    application_sample_index,
 )
     newest, previous, _ = state.code_freq_update_history
     residual_pll = if _has_carrier_ramp(state)
         _residual_pll_on_new_ramp(state.residual_pll, state.ramp, ramp)
     else
-        scalar_doppler, _ = mean_nco_word(words, landing, landing)
+        scalar_doppler = ustrip(Hz, get_nco_command(nco_history, application_sample_index).carrier_doppler)
         _initialized_residual_pll(state.residual_pll, ramp, scalar_doppler, ramp.time, state.inner.staging)
     end
     SatVectorPLLAndDLL(
@@ -398,17 +396,17 @@ _reset_discriminator_accumulators(state::SatVectorPLLAndDLL) =
 _disc_mean((count, disc_sum)) = count == 0 ? nothing : disc_sum / count
 
 # `(cycles, duration)` the replica's carrier advanced by over each half of `record`,
-# from the words it ran on (Hz).
-@inline function _replica_halves(record::LoopRecord, words)
+# from the commands it ran on (Hz).
+@inline function _replica_halves(record::LoopRecord, nco_history)
     fs = record.sampling_frequency
     record_end = record.sample_index
     half_samples = record.integrated_samples / 2
     center = record_end - half_samples
-    first_word, _ = mean_nco_word(words, record_end - record.integrated_samples, center)
-    second_word, _ = mean_nco_word(words, center, record_end)
+    first_command = calc_mean_nco_command(nco_history, record_end - record.integrated_samples, center).carrier_doppler
+    second_command = calc_mean_nco_command(nco_history, center, record_end).carrier_doppler
     half_duration = convert(typeof(1.0s), half_samples / fs)
-    first_cycles = Float64(uconvert(NoUnits, first_word * Hz * half_duration))
-    second_cycles = Float64(uconvert(NoUnits, second_word * Hz * half_duration))
+    first_cycles = Float64(uconvert(NoUnits, first_command * half_duration))
+    second_cycles = Float64(uconvert(NoUnits, second_command * half_duration))
     (first = (first_cycles, half_duration), second = (second_cycles, half_duration))
 end
 
@@ -424,45 +422,45 @@ end
     estimator::VectorPLLAndDLL,
     state::SatVectorPLLAndDLL,
     record::LoopRecord,
-    words,
-    landing_sample::Int64,
+    nco_history,
+    application_sample_index::Int64,
 )
-    replica_halves = _replica_halves(record, words)
+    replica_halves = _replica_halves(record, nco_history)
     if !state.in_vector_loop
         inner, carrier_doppler, code_doppler =
-            step_loop(estimator.inner, state.inner, record, words, landing_sample)
+            step_loop(estimator.inner, state.inner, record, nco_history, application_sample_index)
         return SatVectorPLLAndDLL(state; inner, previous_replica_half = replica_halves.second),
         carrier_doppler,
         code_doppler
     end
-    _step_vector_loop(state, record, words, landing_sample, replica_halves, estimator.navigation.lock_cn0_threshold_dbhz)
+    _step_vector_loop(state, record, nco_history, application_sample_index, replica_halves, estimator.navigation.lock_cn0_threshold_dbhz)
 end
 
-# A record's DLL output (chips), normalised by the code word the replica ran on, as
+# An integration's DLL output (chips), normalised by the code command the replica ran on, as
 # the inner loops measure it.
-@inline function _code_discriminator(record::LoopRecord, words)
+@inline function _code_discriminator(record::LoopRecord, nco_history)
     record_start = record.sample_index - record.integrated_samples
-    _, applied_code = mean_nco_word(words, record_start, record.sample_index)
-    dll_disc(record.signal, record.filtered_correlator, applied_code * Hz, record.sampling_frequency)
+    applied_code = calc_mean_nco_command(nco_history, record_start, record.sample_index).code_doppler
+    dll_disc(record.signal, record.filtered_correlator, applied_code, record.sampling_frequency)
 end
 
-# One record of a member: the DLL accumulated, the carrier measured
-# (`_measure_carrier`), and the next command: the ramp at the middle of the record it
-# lands on and, carrier-aided, the code correction. The inner loop and its staging
+# One integration of a member: the DLL accumulated, the carrier measured
+# (`_measure_carrier`), and the next command: the ramp at the middle of the integration it
+# takes effect on and, carrier-aided, the code correction. The inner loop and its staging
 # stand still; a release re-seeds them.
 @inline function _step_vector_loop(
     state::SatVectorPLLAndDLL,
     record::LoopRecord,
-    words,
-    landing_sample::Int64,
+    nco_history,
+    application_sample_index::Int64,
     replica_halves,
     lock_cn0_threshold_dbhz::Float64,
 )
     inner = state.inner
-    landing = landing_sample == NO_LANDING_SAMPLE ? record.sample_index : landing_sample
-    residual_pll, fll_disc_sum = _measure_carrier(state, record, words, replica_halves, lock_cn0_threshold_dbhz)
-    # The command lands on a record taken to be this one's length.
-    carrier = _doppler_at(state.ramp, (landing + record.integrated_samples / 2) / _sampling_frequency_hz(record))
+    application_sample_index = application_sample_index == NO_LANDING_SAMPLE ? record.sample_index : application_sample_index
+    residual_pll, fll_disc_sum = _measure_carrier(state, record, nco_history, replica_halves, lock_cn0_threshold_dbhz)
+    # The command takes effect on a record taken to be this one's length.
+    carrier = _doppler_at(state.ramp, (application_sample_index + record.integrated_samples / 2) / _sampling_frequency_hz(record))
     carrier_doppler, code_doppler = aid_dopplers(
         record.signal,
         inner.init_carrier_doppler,
@@ -472,7 +470,7 @@ end
     )
     SatVectorPLLAndDLL(
         state;
-        code_disc_sum = state.code_disc_sum .+ (1, _code_discriminator(record, words)),
+        code_disc_sum = state.code_disc_sum .+ (1, _code_discriminator(record, nco_history)),
         fll_disc_sum,
         previous_replica_half = replica_halves.second,
         residual_pll,
@@ -484,11 +482,11 @@ end
 # A member's carrier: the FLL accumulated, the residual PLL stepped on the prompt and
 # its lock tested (`_with_lock_test`). Returns the residual PLL and the FLL accumulator.
 # Both span the previous prompt's centre to this one's, including any gap a host left
-# between the records (the replica ran on through it on the words in force).
+# between the integrations (the replica ran on through it on the commands in force).
 @inline function _measure_carrier(
     state::SatVectorPLLAndDLL,
     record::LoopRecord,
-    words,
+    nco_history,
     replica_halves,
     lock_cn0_threshold_dbhz::Float64,
 )
@@ -502,8 +500,8 @@ end
     gap = isnan(previous_end) ? 0.0 : record_start / fs - previous_end
     gap_cycles = 0.0
     if gap > 0.5 / fs
-        gap_word, _ = mean_nco_word(words, previous_end * fs, record_start)
-        gap_cycles = gap_word * gap
+        gap_command = ustrip(Hz, calc_mean_nco_command(nco_history, previous_end * fs, record_start).carrier_doppler)
+        gap_cycles = gap_command * gap
     else
         gap = 0.0
     end

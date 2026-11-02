@@ -41,9 +41,9 @@ behaves identically on the others.
   `ConventionalAssistedPLLAndDLL`, and `NCOReferencedPLLAndDLL`, which stays
   stable when the correction it computes only takes effect several records
   later, as it does with a hardware NCO. All three are stepped with one call,
-  `step_loop(estimator, state, record, words, landing_sample)`.
+  `step_loop(estimator, state, record, nco_history, application_sample_index)`.
 - **NCO timelines** — `NCOTimeline` records which replica frequency ran over
-  which samples, so a record can be attributed to the word it was really
+  which samples, so an integration can be attributed to the command it was really
   produced under rather than the one that was last requested.
 - **Bit and secondary-code synchronisation** — the `BitBuffer` with the
   bit-edge and overlay-code detectors for every GPS, Galileo and BeiDou signal
@@ -84,7 +84,7 @@ loop, prompt, filtered, blocks, overshoot =
 overshoot && @warn "record crossed a navigation-bit boundary; bit sync restarted"
 record = LoopRecord(signal, filtered, previous_prompt, output, blocks, fs)
 state, carrier_doppler, code_doppler =
-    step_loop(estimator, state, record, FixedNCOWord(carrier_hz, code_hz), NO_LANDING_SAMPLE)
+    step_loop(estimator, state, record, ConstantNCOCommand(carrier_hz, code_hz), NO_LANDING_SAMPLE)
 # program the next replica with carrier_doppler and code_doppler
 ```
 
@@ -104,7 +104,7 @@ state = init_estimator_state(estimator, signal, carrier_doppler, code_doppler)  
 
 # For every record, as above, but naming the satellite:
 record = LoopRecord(signal, filtered, previous_prompt, output, blocks, fs; prn, sample_offset)
-state, carrier_doppler, code_doppler = step_loop(estimator, state, record, words, landing_sample)
+state, carrier_doppler, code_doppler = step_loop(estimator, state, record, nco_history, application_sample_index)
 
 navigation_solution(estimator)   # the latest PVTSolution
 navigation_status(estimator)     # what the latest navigation cycle did

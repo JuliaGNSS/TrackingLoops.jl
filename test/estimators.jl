@@ -1,6 +1,6 @@
 # The loop model of GNSSReceiver's delay-aware tests: a carrier whose phase
-# error advances by `2π (f_true − w) Δt` per record under the replica word `w`,
-# the word the estimator commands landing `d` records after the record that
+# error advances by `2π (f_true − w) Δt` per record under the replica command `w`,
+# the command the estimator issues, applied `d` records after the record that
 # produced it.
 const LOOP_SIGNAL = GPSL1CA()
 const LOOP_FS = 4e6Hz
@@ -28,31 +28,31 @@ function simulate_delayed_loop(estimator, d; f_true = 130.0, handover = 100.0, p
     code_doppler = handover * Hz * get_chip_rate_to_center_frequency_ratio(LOOP_SIGNAL)
     state = init_estimator_state(estimator, LOOP_SIGNAL, handover * Hz, code_doppler)
     timeline = NCOTimeline()
-    reset_timeline!(timeline, handover, ustrip(Hz, code_doppler))
+    reset_timeline!(timeline, handover * Hz, code_doppler)
     dt = LOOP_N / ustrip(Hz, LOOP_FS)
     phase = phi0
     phases = Float64[]
-    words = Float64[]
+    nco_history = Float64[]
     previous_prompt = complex(0.0, 0.0)
     for k = 0:steps-1
         a = k * LOOP_N
         b = a + LOOP_N
-        w, _ = nco_word_at(timeline, a)
+        w = ustrip(Hz, get_nco_command(timeline, a).carrier_doppler)
         mean_phase = phase + π * (f_true - w) * dt
         phase += 2π * (f_true - w) * dt
         # In radians, folded as the Costas discriminator reads it.
         push!(phases, 2π * TrackingLoops.wrap_phase_error(mean_phase / 2π))
-        push!(words, w)
+        push!(nco_history, w)
         p = cis(mean_phase)
         output = CorrelatorOutput(loop_epl(0.5p, p, 0.5p), LOOP_N, b)
-        landing = Int64(b + d * LOOP_N)
+        application_sample_index = Int64(b + d * LOOP_N)
         record = LoopRecord(LOOP_SIGNAL, output.correlator, previous_prompt, output, 1, LOOP_FS; prn = 1)
-        state, carrier, code = step_loop(estimator, state, record, timeline, landing)
+        state, carrier, code = step_loop(estimator, state, record, timeline, application_sample_index)
         previous_prompt = p
-        schedule_word!(timeline, landing, ustrip(Hz, carrier), ustrip(Hz, code))
-        promote_words!(timeline, b - LOOP_N)
+        schedule_command!(timeline, application_sample_index, carrier, code)
+        advance_timeline!(timeline, b - LOOP_N)
     end
-    phases, words
+    phases, nco_history
 end
 
 @testset "With no delay the NCO-referenced loop is the conventional loop" begin
@@ -68,18 +68,18 @@ end
 end
 
 @testset "The NCO-referenced loop holds lock through $d records of delay" for d in 1:5
-    phases, words = simulate_delayed_loop(NCOReferencedPLLAndDLL(; WIDE_LOOP...), d; steps = 2000)
+    phases, nco_history = simulate_delayed_loop(NCOReferencedPLLAndDLL(; WIDE_LOOP...), d; steps = 2000)
     @test all(abs.(phases[1800:end]) .< 0.05)
-    @test all(abs.(words[1800:end] .- 130.0) .< 0.3)
+    @test all(abs.(nco_history[1800:end] .- 130.0) .< 0.3)
     # The pull-in transient stays clear of the ±π/2 edge where the BPSK
     # discriminator slips.
     @test maximum(abs.(phases[100:end])) < 1.4
 end
 
 @testset "The default loop holds lock through three records of delay" begin
-    phases, words = simulate_delayed_loop(ConventionalAssistedPLLAndDLL(), 3; steps = 1200)
+    phases, nco_history = simulate_delayed_loop(ConventionalAssistedPLLAndDLL(), 3; steps = 1200)
     @test all(abs.(phases[1100:end]) .< 0.05)
-    @test all(abs.(words[1100:end] .- 130.0) .< 0.3)
+    @test all(abs.(nco_history[1100:end] .- 130.0) .< 0.3)
 end
 
 @testset "The conventional loop and the negative control limit-cycle at five records of delay" begin
@@ -87,8 +87,8 @@ end
         ConventionalAssistedPLLAndDLL(; WIDE_LOOP...),
         NCOReferencedPLLAndDLL(; predict_landing = false, WIDE_LOOP...),
     )
-        phases, words = simulate_delayed_loop(estimator, 5; steps = 1200)
-        tail = words[600:end] .- 130.0
+        phases, nco_history = simulate_delayed_loop(estimator, 5; steps = 1200)
+        tail = nco_history[600:end] .- 130.0
         @test sqrt(sum(abs2, tail) / length(tail)) > 20
         @test maximum(abs.(phases[600:end])) > 1.0
     end
@@ -136,8 +136,8 @@ end
     @test SatConventionalPLLAndDLL(; init_carrier_doppler = 0.0Hz, init_code_doppler = 0.0Hz).driver == 0
 end
 
-@testset "Without a landing sample the NCO-referenced loop is the conventional loop" begin
-    # The software receiver's path: one fixed word per chunk and no landing
+@testset "Without an application sample index the NCO-referenced loop is the conventional loop" begin
+    # The software receiver's path: one fixed command per chunk and no application sample
     # sample, so the prediction branch is never entered.
     signal = LOOP_SIGNAL
     conventional = ConventionalAssistedPLLAndDLL(; NCO_REFERENCED_WIDE...)
@@ -150,9 +150,9 @@ end
         p = cis(0.3 + 0.002k)
         output = CorrelatorOutput(loop_epl(0.45p, p, 0.55p), LOOP_N, LOOP_N * k)
         record = LoopRecord(signal, output.correlator, previous_prompt, output, 1, LOOP_FS)
-        words = FixedNCOWord(carrier, code)
-        conv_state, conv_carrier, conv_code = step_loop(conventional, conv_state, record, words, NO_LANDING_SAMPLE)
-        ref_state, ref_carrier, ref_code = step_loop(referenced, ref_state, record, words, NO_LANDING_SAMPLE)
+        nco_history = ConstantNCOCommand(carrier * Hz, code * Hz)
+        conv_state, conv_carrier, conv_code = step_loop(conventional, conv_state, record, nco_history, NO_LANDING_SAMPLE)
+        ref_state, ref_carrier, ref_code = step_loop(referenced, ref_state, record, nco_history, NO_LANDING_SAMPLE)
         @test ref_carrier == conv_carrier
         @test ref_code == conv_code
         carrier, code = ustrip(Hz, conv_carrier), ustrip(Hz, conv_code)
@@ -172,7 +172,7 @@ end
     state = init_estimator_state(estimator, LOOP_SIGNAL, 0.0Hz, 0.0Hz)
     output = CorrelatorOutput(loop_epl(0.4, cis(0.2), 0.6), LOOP_N, LOOP_N)
     record = LoopRecord(LOOP_SIGNAL, output.correlator, cis(0.1), output, 1, LOOP_FS)
-    state, = step_loop(estimator, state, record, FixedNCOWord(0.0, 0.0), NO_LANDING_SAMPLE)
+    state, = step_loop(estimator, state, record, ConstantNCOCommand(0.0Hz, 0.0Hz), NO_LANDING_SAMPLE)
     @test state.carrier_loop_filter.x1 != 0.0Hz
     reset = reset_estimator_state(estimator, state, 42.0Hz, 0.02Hz)
     @test reset isa typeof(state)
@@ -199,7 +199,7 @@ end
     # The record names its satellite, which the vector loop's navigation engine needs.
     record = LoopRecord(LOOP_SIGNAL, output.correlator, complex(0.0, 0.0), output, 1, LOOP_FS; prn = 5)
     stepped, carrier_doppler, code_doppler =
-        @inferred step_loop(estimator, state, record, FixedNCOWord(100.0, 0.0), NO_LANDING_SAMPLE)
+        @inferred step_loop(estimator, state, record, ConstantNCOCommand(100.0Hz, 0.0Hz), NO_LANDING_SAMPLE)
     @test stepped isa typeof(state)
     @test carrier_doppler isa typeof(1.0Hz)
     @test code_doppler isa typeof(1.0Hz)
@@ -231,13 +231,13 @@ end
     output = CorrelatorOutput(loop_epl(0.5, 1.0, 0.5), n, n)
     record = LoopRecord(passenger, output.correlator, complex(0.0), output, 1, fs; prn = 5)
     # The state unchanged, and the command in force…
-    stepped, carrier, code = step_loop(estimator, state, record, FixedNCOWord(123.0, 0.12), NO_LANDING_SAMPLE)
+    stepped, carrier, code = step_loop(estimator, state, record, ConstantNCOCommand(123.0Hz, 0.12Hz), NO_LANDING_SAMPLE)
     @test stepped === state
     @test (carrier, code) == (123.0Hz, 0.12Hz)
-    # …at the landing sample.
+    # …at the application sample.
     timeline = NCOTimeline()
-    reset_timeline!(timeline, 100.0, 0.1)
-    schedule_word!(timeline, 2n, 130.0, 0.13)
+    reset_timeline!(timeline, 100.0Hz, 0.1Hz)
+    schedule_command!(timeline, 2n, 130.0Hz, 0.13Hz)
     @test step_loop(estimator, state, record, timeline, Int64(3n))[2:3] == (130.0Hz, 0.13Hz)
     @test step_loop(estimator, state, record, timeline, Int64(n))[2:3] == (100.0Hz, 0.1Hz)
     # Passenger records interleaved with the driver's leave its Doppler sequence as it
@@ -252,10 +252,10 @@ end
             output = CorrelatorOutput(loop_epl(0.45p, p, 0.55p), n, n * k)
             if with_passengers
                 passenger_record = LoopRecord(passenger, output.correlator, complex(0.0), output, 1, fs)
-                state, = step_loop(estimator, state, passenger_record, FixedNCOWord(carrier, code), NO_LANDING_SAMPLE)
+                state, = step_loop(estimator, state, passenger_record, ConstantNCOCommand(carrier * Hz, code * Hz), NO_LANDING_SAMPLE)
             end
             record = LoopRecord(driver, output.correlator, previous_prompt, output, 1, fs)
-            state, c, d = step_loop(estimator, state, record, FixedNCOWord(carrier, code), NO_LANDING_SAMPLE)
+            state, c, d = step_loop(estimator, state, record, ConstantNCOCommand(carrier * Hz, code * Hz), NO_LANDING_SAMPLE)
             push!(sequence, (c, d))
             carrier, code = ustrip(Hz, c), ustrip(Hz, d)
             previous_prompt = p
@@ -281,7 +281,7 @@ end
         estimator,
         state,
         LoopRecord(LOOP_SIGNAL, output.correlator, complex(1.0), output, 1, LOOP_FS; kwargs...),
-        FixedNCOWord(0.0, 0.0),
+        ConstantNCOCommand(0.0Hz, 0.0Hz),
         NO_LANDING_SAMPLE;
         form_fll = true,
     )
@@ -312,12 +312,12 @@ end
     state = init_estimator_state(estimator, LOOP_SIGNAL, 100.0Hz, 0.0Hz)
     dt = LOOP_N / ustrip(Hz, LOOP_FS)
     phase = 0.8
-    word = 100.0
+    carrier_command = 100.0
     previous_prompt = complex(0.0, 0.0)
     stages = CarrierLoopStage[]
     for k = 0:1499
-        mean_phase = phase + π * (130.0 - word) * dt
-        phase += 2π * (130.0 - word) * dt
+        mean_phase = phase + π * (130.0 - carrier_command) * dt
+        phase += 2π * (130.0 - carrier_command) * dt
         p = cis(mean_phase)
         output = CorrelatorOutput(loop_epl(0.5p, p, 0.5p), LOOP_N, LOOP_N * (k + 1))
         record = LoopRecord(LOOP_SIGNAL, output.correlator, previous_prompt, output, 1, LOOP_FS)
@@ -327,14 +327,14 @@ end
             estimator,
             state,
             record,
-            FixedNCOWord(word, 0.0),
+            ConstantNCOCommand(carrier_command * Hz, 0.0Hz),
             NO_LANDING_SAMPLE;
             form_fll = uses_fll,
         )
         uses_fll || @test discriminators.frequency_error == 0.0Hz
-        state, carrier, = step_loop(estimator, state, record, FixedNCOWord(word, 0.0), NO_LANDING_SAMPLE)
+        state, carrier, = step_loop(estimator, state, record, ConstantNCOCommand(carrier_command * Hz, 0.0Hz), NO_LANDING_SAMPLE)
         push!(stages, carrier_loop_stage(state))
-        word = ustrip(Hz, carrier)
+        carrier_command = ustrip(Hz, carrier)
         previous_prompt = p
     end
     @test issorted(stages)
@@ -342,7 +342,7 @@ end
     # loop's 50 Hz.
     @test FLL_ASSISTED_PLL < stages[900] && last(stages) == NARROW_PLL
     @test phase_lock_indicator(state) > 0.99 && phase_locked(state)
-    @test abs(word - 130.0) < 0.1
+    @test abs(carrier_command - 130.0) < 0.1
     # A reset keeps the staging, a fresh state starts it over.
     reset = reset_estimator_state(estimator, state, 130.0Hz, 0.0Hz)
     @test reset.staging == state.staging
