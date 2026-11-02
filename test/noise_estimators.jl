@@ -110,7 +110,7 @@ end
             calc_noise_observation_from_samples(4000.0 * k, 4000, fs),
         )
     end
-    @test length(estimator.buffered) == 10
+    @test length(estimator.observations) == 10
     # Equal `M`, so the plain mean of `k = 41 … 50`, i.e. 45.5 / f_s.
     @test ustrip(Hz^-1, get_noise_density(estimator)) ≈ ustrip(Hz^-1, 45.5 / fs)
     @test get_num_squared_magnitudes(estimator) == 10 * 4000
@@ -118,11 +118,11 @@ end
     # An observation longer than the window is still kept.
     long = CorrelatorNoiseDensityEstimator(; window_duration = 1.0ms)
     append_noise_observation!(long, calc_noise_observation_from_samples(1.0e5, 100_000, fs))
-    @test length(long.buffered) == 1
+    @test length(long.observations) == 1
     @test get_noise_density(long) > zero(NoiseDensity)
     # ... and is replaced once a newer one covers the window on its own.
     append_noise_observation!(long, calc_noise_observation_from_samples(2.0e5, 100_000, fs))
-    @test length(long.buffered) == 1
+    @test length(long.observations) == 1
     @test ustrip(Hz^-1, get_noise_density(long)) ≈ ustrip(Hz^-1, 2.0 / fs)
 
     # `M` makes observations from different producers combinable.
@@ -158,7 +158,7 @@ end
 @testset "An empty noise window has no density" begin
     estimator = CorrelatorNoiseDensityEstimator()
     @test get_noise_density(estimator) == zero(NoiseDensity)
-    @test length(estimator.buffered) == 0
+    @test length(estimator.observations) == 0
     @test get_num_squared_magnitudes(estimator) == 0
     append_noise_observation!(
         estimator,
@@ -196,7 +196,7 @@ end
     @test f32 isa NoiseObservation{NoiseDensity,typeof(1.0s)}
     e32 = CorrelatorNoiseDensityEstimator()
     append_noise_observation!(e32, f32)
-    @test length(e32.buffered) == 1
+    @test length(e32.observations) == 1
     @test ustrip(Hz^-1, get_noise_density(e32)) ≈ 6.25e-11 rtol = 1e-6
 
     mixed = calc_noise_observation_from_correlator_powers(1.0, 1, 4000, 4_000_000Hz; duration = 1ms)
@@ -213,7 +213,7 @@ end
     @test convert(NoiseObservation{NoiseDensity,typeof(1.0s)}, converted) === converted
     ehand = CorrelatorNoiseDensityEstimator()
     append_noise_observation!(ehand, hand)
-    @test length(ehand.buffered) == 1
+    @test length(ehand.observations) == 1
     @test ustrip(Hz^-1, get_noise_density(ehand)) ≈ 1.0e-10 rtol = 1e-6
 end
 
@@ -229,10 +229,10 @@ end
 @testset "The noise window's running totals stay exact" begin
     # The cached sums must equal the walk they replace, including after thousands
     # of mixed-size appends and drops (the case the periodic refresh exists for).
-    exact_span(e) = sum(o.duration for o in e.buffered)
-    exact_squared_magnitudes(e) = sum(o.num_squared_magnitudes for o in e.buffered)
+    exact_span(e) = sum(o.duration for o in e.observations)
+    exact_squared_magnitudes(e) = sum(o.num_squared_magnitudes for o in e.observations)
     exact_density(e) =
-        sum(o.num_squared_magnitudes * o.noise_density for o in e.buffered) / exact_squared_magnitudes(e)
+        sum(o.num_squared_magnitudes * o.noise_density for o in e.observations) / exact_squared_magnitudes(e)
 
     rng = Xoshiro(17)
     window = 50.0ms
@@ -250,13 +250,13 @@ end
         )
         i % 500 == 0 || continue
         @test estimator.totals[].span ≈ exact_span(estimator) rtol = 1e-10
-        @test estimator.totals[].looks == exact_squared_magnitudes(estimator)
+        @test estimator.totals[].num_squared_magnitudes == exact_squared_magnitudes(estimator)
         @test get_num_squared_magnitudes(estimator) == exact_squared_magnitudes(estimator)
         @test get_noise_density(estimator) ≈ exact_density(estimator) rtol = 1e-10
     end
     # Minimal, but never short of the configured span.
     @test estimator.totals[].span >= window
-    @test estimator.totals[].span - first(estimator.buffered).duration < window
+    @test estimator.totals[].span - first(estimator.observations).duration < window
 end
 
 @testset "Appending to and reading the noise window is allocation-free" begin
@@ -308,7 +308,7 @@ end
     context = TrackingLoops.NoiseUpdateContext(GPSL1CA(), 3, FakeDespreadBackend())
     @test context.chunk_index == 3
     @test update_noise!(estimator, samples, 1:4000, context) === estimator
-    @test length(estimator.buffered) == 1
+    @test length(estimator.observations) == 1
     # |x|² = 2 per sample ⇒ N₀ = 2 / f_s.
     @test ustrip(Hz^-1, get_noise_density(estimator)) ≈ 2 / 4e6
 end
@@ -334,14 +334,14 @@ end
     despread = NoiseDespread(NoiseProbe(signal, 7, 0.0, 1.023e6Hz, 0.0Hz), 1:4000, 4e6Hz)
     estimator = CorrelatorNoiseDensityEstimator()
     @test append_despread_noise!(estimator, despread, correlator_outputs) === estimator
-    observation = only(estimator.buffered)
+    observation = only(estimator.observations)
     @test observation.noise_density ≈ (2.0 + 4.0 + 9.0) / (3 * 4000 * 4e6Hz)
     @test observation.num_squared_magnitudes == 3
     @test observation.duration ≈ 1.0e-3s
     @test observation.prn == 7
     array = CorrelatorNoiseDensityEstimator(; num_ants = NumAnts(2))
     append_despread_noise!(array, despread, array_correlator_outputs)
-    @test only(array.buffered).noise_density ≈ pooled / (3 * 4000 * 4e6Hz)
+    @test only(array.observations).noise_density ≈ pooled / (3 * 4000 * 4e6Hz)
 
     # Three correlators `early_late_to_prompt_spacing` apart, one column per antenna.
     correlator_bank = get_noise_correlator_bank(CorrelatorNoiseDensityEstimator(; early_late_to_prompt_spacing = 2.0))
@@ -432,7 +432,7 @@ end
     @test probe.code_frequency == get_chip_rate(signal)
     correlator_outputs = SVector(1.0 + 0im, 2.0 + 0im, 3.0 + 0im)
     @test append_noise_correlator_outputs!(estimator, probe, correlator_outputs, 3999, fs) === estimator
-    observation = last(estimator.buffered)
+    observation = last(estimator.observations)
     @test observation.prn == 1
     @test observation.duration ≈ 3999 / fs
     @test observation.noise_density ≈ (1.0 + 4.0 + 9.0) / (3 * 3999 * fs)
@@ -482,7 +482,7 @@ end
         Int16(3),
     )
     append_noise_observation!(estimator, hand_built)
-    @test length(estimator.buffered) == 2
+    @test length(estimator.observations) == 2
 end
 
 @testset "A noise covariance is withheld until it spans its own dimensions" begin
