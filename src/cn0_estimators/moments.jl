@@ -39,7 +39,7 @@ $(SIGNATURES)
 
 Estimates the CN0 based on the struct `MomentsCN0Estimator`.
 """
-function estimate_cn0(estimator::MomentsCN0Estimator, integration_time)
+function estimate_cn0(estimator::MomentsCN0Estimator, coherent_integration_time)
     length(estimator) == 0 && return 0.0dBHz
     prompt_buffer = estimator.prompt_buffer
     M₂ = 1 / length(estimator) * sum(abs2, prompt_buffer)
@@ -47,5 +47,8 @@ function estimate_cn0(estimator::MomentsCN0Estimator, integration_time)
     Pd = sqrt(abs(2 * M₂^2 - M₄))
     noise_power = abs(M₂ - Pd)
     SNR = Pd / noise_power
-    dBHz(SNR / integration_time)
+    dBHz(SNR / coherent_integration_time)
 end
+
+reset_cn0_estimator!(e::MomentsCN0Estimator) =
+    (fill!(e.prompt_buffer, zero(ComplexF64)); MomentsCN0Estimator(e.prompt_buffer, 0, 0))
