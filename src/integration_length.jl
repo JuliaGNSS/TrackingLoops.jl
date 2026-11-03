@@ -63,13 +63,13 @@ record actually covered, recovered from its sample count.
 """
 @inline function calc_num_code_blocks_for_bit_buffer(
     signal::AbstractGNSSSignal,
-    integrated_samples::Integer,
+    num_integrated_samples::Integer,
     sampling_frequency,
     secondary_code_or_bit_found::Bool,
 )
     secondary_code_or_bit_found || return 1
     round(
         Int,
-        uconvert(NoUnits, integrated_samples / (sampling_frequency * get_code_period(signal))),
+        uconvert(NoUnits, num_integrated_samples / (sampling_frequency * get_code_period(signal))),
     )
 end
