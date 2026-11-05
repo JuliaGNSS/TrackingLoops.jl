@@ -67,6 +67,9 @@ process_correlator_bank_output!(::PostCorrelationState, ::CorrelatorBankOutput, 
 is_dataless_with_secondary_code(::AbstractGNSSSignal)
 reset_post_correlation!(::PostCorrelationState)
 reset_sync!(::PostCorrelationState)
+get_secondary_code_phase(::PostCorrelationState)
+get_num_code_periods_into_bit(::PostCorrelationState)
+get_bit_polarity(::PostCorrelationState)
 ```
 
 ## Two- and four-quadrant discriminators
@@ -108,6 +111,7 @@ ScalarTrackingLoop
 DelayCompensatedTrackingLoop
 TrackingLoops.ScalarLoopState
 get_carrier_loop_stage(::ScalarLoopState)
+get_loop_bandwidths(::Union{ScalarTrackingLoop,DelayCompensatedTrackingLoop}, ::AbstractGNSSSignal)
 TrackingLoops.calc_carrier_phase_correction(::ScalarLoopState, ::Any, ::Any, ::Any)
 init_loop_state(::ScalarTrackingLoop{CA, CO}, ::AbstractGNSSSignal, ::Any, ::Any) where {CA<:AbstractLoopFilter, CO<:AbstractLoopFilter}
 get_navigation_update_index(::AbstractTrackingLoop)

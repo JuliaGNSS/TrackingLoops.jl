@@ -366,8 +366,7 @@ function init_loop_state(
     carrier_doppler,
     code_doppler,
 ) where {CO}
-    defaults = LoopBandwidths(driver_signal;
-        wide_carrier = default_narrow_carrier_loop_bandwidth(driver_signal))
+    defaults = _default_loop_bandwidths(tracking_loop, driver_signal)
     _init_scalar_loop_state(tracking_loop, driver_signal, carrier_doppler, code_doppler,
         ThirdOrderAssistedBilinearLF(), _init_loop_filter(CO), defaults)
 end
@@ -490,6 +489,26 @@ the vector loop, the scalar loop's stage out of it.
 """
 get_carrier_loop_stage(loop_state::ScalarLoopState) =
     loop_state.staging.stage
+
+"""
+    get_loop_bandwidths(tracking_loop::Union{ScalarTrackingLoop,DelayCompensatedTrackingLoop}, signal) -> LoopBandwidths
+    get_loop_bandwidths(loop_state) -> LoopBandwidths
+
+The [`LoopBandwidths`](@ref) a scalar loop gives a satellite whose driver is `signal`:
+the loop's configured bandwidths, each one left unset at the signal's default. Or those
+a scalar loop's per-satellite state runs at, or a [`VectorTrackingLoop`](@ref)'s, whose
+scalar loop runs at them out of the vector loop (in it, the residual PLL runs at the
+vector loop's `residual_pll_loop_bandwidth`).
+"""
+get_loop_bandwidths(tracking_loop::Union{ScalarTrackingLoop,DelayCompensatedTrackingLoop}, signal::AbstractGNSSSignal) =
+    _resolve_bandwidths(tracking_loop.bandwidths, _default_loop_bandwidths(tracking_loop, signal))
+get_loop_bandwidths(loop_state::ScalarLoopState) = loop_state.bandwidths
+
+# The bandwidths a scalar loop falls back to for those it leaves unset: the signal's
+# defaults, the delay-compensated loop pulling in at the narrow PLL bandwidth.
+_default_loop_bandwidths(::ScalarTrackingLoop, signal::AbstractGNSSSignal) = LoopBandwidths(signal)
+_default_loop_bandwidths(::DelayCompensatedTrackingLoop, signal::AbstractGNSSSignal) =
+    LoopBandwidths(signal; wide_carrier = default_narrow_carrier_loop_bandwidth(signal))
 
 """
     get_phase_lock_indicator(loop_state) -> Float64
