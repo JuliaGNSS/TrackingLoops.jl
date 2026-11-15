@@ -105,7 +105,7 @@ state records the driver by its signal id, so [`step_loop!`](@ref) tells its int
 from the satellite's other signals', and starts the [`CarrierLoopStage`](@ref) staging. A
 satellite's signals must therefore have distinct ids: two signals of the driver's id would
 both close the loop.
-Must be **pure**: Tracking.jl also calls it for template states and re-initialisation.
+Must be **pure**: Tracking.jl also calls it for template states.
 """
 function init_loop_state(
     tracking_loop::ScalarTrackingLoop{CA,CO},
@@ -554,8 +554,8 @@ estimate of the incoming carrier phase, the carrier-phase measurement a host
 reports (RINEX `L`).
 
 A scalar loop steers its replica onto the incoming carrier, so the replica's
-phase is its estimate and this is `0.0`; so is a [`VectorTrackingLoop`](@ref)'s
-out of the vector loop. In it the navigation filter sets the carrier NCO and
+phase is its estimate and this is `0.0`, as for any loop state without a method of
+its own; so is a [`VectorTrackingLoop`](@ref)'s out of the vector loop. In it the navigation filter sets the carrier NCO and
 the residual PLL follows the carrier the NCO leaves without steering it, so
 the replica's phase alone drifts off the carrier, by whole cycles over time:
 this is the residual PLL's prediction at `sample_index`, from its latest prompt on,
@@ -580,7 +580,7 @@ A satellite added to the vector loop keeps its phase: the residual PLL starts
 at zero on the phase-locked scalar loop's replica.
 """
 calc_carrier_phase_correction(
-    ::ScalarLoopState,
+    loop_state,
     nco_history,
     sample_index,
     sampling_frequency,

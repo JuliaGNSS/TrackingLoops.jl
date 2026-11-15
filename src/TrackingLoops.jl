@@ -224,9 +224,17 @@ lives with the satellite. Hosts drive every tracking loop through one interface:
     code_doppler)` re-initialises it at converged Dopplers, keeping what the
     tracking loop chooses to keep.
 
-A host may also ask a tracking loop [`get_decoder`](@ref); its fallback, `nothing`,
-fits any loop without decoders, so a custom tracking loop implements only the three
-methods above.
+A custom tracking loop implements `init_loop_state`, `step_loop!` and
+`reinit_loop_state`; the state does not record the driver signal, so there is no
+fallback that re-initialises with `init_loop_state`. `init_loop_state`
+must be pure: no side effects, and a state type that depends only on the types of the
+tracking loop and the driver signal, as a host also calls it for a template state. The other methods are optional: [`get_decoder`](@ref)
+(fallback `nothing`, for a loop without decoders) and
+[`calc_carrier_phase_correction`](@ref TrackingLoops.calc_carrier_phase_correction)
+(fallback `0.0`, for a loop that steers its replica onto the carrier).
+[`get_carrier_loop_stage`](@ref), [`is_phase_locked`](@ref) and
+[`get_phase_lock_indicator`](@ref) have no fallback: a custom loop implements them for a
+host that reads them.
 
 Implemented by [`ScalarTrackingLoop`](@ref), [`DelayCompensatedTrackingLoop`](@ref)
 and [`VectorTrackingLoop`](@ref), whose navigation processor also runs inside `step_loop!`.
