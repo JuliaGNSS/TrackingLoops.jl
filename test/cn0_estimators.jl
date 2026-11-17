@@ -27,7 +27,7 @@ cn0_context(; noise_density = CN0_N₀, coherent_integration_time = CN0_T) =
 
 # A synced pilot of one code period per integration: NWPR's windows run back to back at
 # `num_narrowband_code_periods`.
-const FREE_RUNNING_CN0_CONTEXT = CN0UpdateContext(GPSL1C_P(), 1, 0, BitSynchronizer{UInt64}(), nothing, nothing)
+const FREE_RUNNING_CN0_CONTEXT = CN0UpdateContext(GPSL1C_P(), 1, 0, nothing, nothing)
 
 cn0_update(estimator, prompts) = foldl(update!, prompts; init = estimator)
 cn0_update(estimator, prompts, context) =
@@ -83,7 +83,7 @@ end
 @testset "CN0UpdateContext derives the bit grid" begin
     bit_synchronizer = BitSynchronizer{UInt64}()
     # Every field given: here without noise density and integration time.
-    positional = @inferred CN0UpdateContext(GPSL1CA(), 2, 3, bit_synchronizer, nothing, nothing)
+    positional = @inferred CN0UpdateContext(GPSL1CA(), 2, 3, nothing, nothing)
     @test positional.num_code_periods == 2
     @test positional.num_code_periods_into_bit == 3
     @test positional.noise_density === nothing
@@ -381,7 +381,6 @@ end
     # One bit per code period, or a secondary code before sync: NWPR admits no
     # coherent window ever and reports its fallback; the noise reference has no
     # window, so these are ordinary integrations to it.
-    bit_synchronizer = BitSynchronizer{UInt64}()
     cases = (
         ("GPS L1C-D, synced", GPSL1C_D(), 0),
         ("Galileo E1B, synced", GalileoE1B(), 0),
@@ -393,7 +392,6 @@ end
                 signal,
                 1,
                 code_period_index,
-                bit_synchronizer,
                 CN0_N₀,
                 CN0_T,
             )
@@ -526,9 +524,8 @@ end
 @testset "NWPR CN0 estimator follows the navigation-bit grid" begin
     # Feed a constant prompt and walk the bit grid by hand, so only the window
     # logic is under test.
-    bit_synchronizer = BitSynchronizer{UInt64}()
     context(signal, num_code_periods_into_bit) =
-        CN0UpdateContext(signal, 1, num_code_periods_into_bit, bit_synchronizer, nothing, nothing)
+        CN0UpdateContext(signal, 1, num_code_periods_into_bit, nothing, nothing)
     fresh() = NWPRCN0Estimator(; num_averaged_integrations = 100, num_narrowband_code_periods = 20)
 
     # GPS L1 C/A, synced: one window per 20-period navigation bit, and it only
@@ -664,9 +661,8 @@ end
 end
 
 @testset "NWPR CN0 estimator when an integration outgrows its own window" begin
-    bit_synchronizer = BitSynchronizer{UInt64}()
     context(num_code_periods, num_code_periods_into_bit) =
-        CN0UpdateContext(GPSL1CA(), num_code_periods, num_code_periods_into_bit, bit_synchronizer, nothing, nothing)
+        CN0UpdateContext(GPSL1CA(), num_code_periods, num_code_periods_into_bit, nothing, nothing)
 
     # Integrations as long as a whole navigation bit close every window on a single
     # integration; the windows buffered before the switch have to go with it.
@@ -690,9 +686,8 @@ end
 @testset "NWPR CN0 estimator skips an integration spanning no whole code period" begin
     # The fractional integration right after a sync phase-snap leaves the open
     # window untouched; its prompt still reaches the fallback.
-    bit_synchronizer = BitSynchronizer{UInt64}()
     context(num_code_periods, num_code_periods_into_bit) =
-        CN0UpdateContext(GPSL1CA(), num_code_periods, num_code_periods_into_bit, bit_synchronizer, nothing, nothing)
+        CN0UpdateContext(GPSL1CA(), num_code_periods, num_code_periods_into_bit, nothing, nothing)
 
     estimator = NWPRCN0Estimator(; num_averaged_integrations = 100, num_narrowband_code_periods = 5)
     for num_code_periods_into_bit = 0:2
