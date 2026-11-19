@@ -1,7 +1,7 @@
 """
 $(SIGNATURES)
 
-A CN0 estimator that estimates nothing: it keeps no state, does no work per
+A C/N₀ estimator that estimates nothing: it keeps no state, does no work per
 integration, and reports `-Inf dB-Hz`. Use it to say **"this signal's C/N₀ is not
 measured"** rather than publish a number that cannot be trusted — for a
 non-driver signal whose C/N₀ nobody reads (e.g.

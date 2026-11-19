@@ -1,7 +1,7 @@
 """
 $(SIGNATURES)
 
-Abstract supertype for CN0 (carrier-to-noise-density ratio) estimators.
+Abstract supertype for C/N₀ (carrier-to-noise-density ratio) estimators.
 Each `Tracking.TrackedSignal` holds one estimator instance, stored in a type
 parameter — pass any subtype instance as the `cn0_estimator` keyword of
 `Tracking.TrackedSignal` / `Tracking.TrackedSat` to replace the default
