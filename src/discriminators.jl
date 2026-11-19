@@ -3,7 +3,9 @@ $(SIGNATURES)
 
 Code phase error in chips from the noncoherent early-minus-late envelope normalized
 discriminator `(2 - d) / 2 * (E - L) / (E + L)` for early-late spacing `d` in chips
-(`1/2 * (E - L) / (E + L)` at 1 chip).
+(`1/2 * (E - L) / (E + L)` at 1 chip). `d` is Kaplan & Hegarty's `D`, the early-to-late
+distance, twice the correlator bank's early-late-to-prompt spacing. Positive when the early correlator outweighs the
+late one: the replica code lags the incoming code, and the code NCO must run faster.
 
 See: Kaplan & Hegarty, "Understanding GPS: Principles and Applications", 2nd ed.,
 Table 5.5; GNSS-SDR tracking_discriminators.cc.
@@ -149,7 +151,11 @@ range ±1 / (2 · `prompt_interval`); it needs both prompts to share their sign,
 whether `polarity` is nonzero.
 
 See: Kaplan & Hegarty, "Understanding GPS: Principles and Applications", 2nd ed.,
-Table 5.4.
+Table 5.4, for the four-quadrant form (`ATAN2(dot, cross) / (t₂ − t₁)`); the two-quadrant
+`atan(cross / dot)` is not in that table (it is PocketSDR's Costas FLL). Kaplan & Hegarty
+take disjoint prompt pairs, reusing no prompt in the next discriminator; here each prompt
+is paired with the previous one, so every prompt enters two consecutive discriminators
+and their noise is correlated.
 """
 function fll_disc(
     correlator_bank,

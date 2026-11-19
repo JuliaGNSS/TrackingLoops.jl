@@ -25,7 +25,6 @@ length(estimator::MomentsCN0Estimator) = estimator.num_buffered
 """
 $(SIGNATURES)
 
-Buffers the prompts such that they can be used to estimate the CN0.
 Writes the prompt into the estimator's buffer and returns the updated estimator,
 which replaces `estimator`.
 The moment ratio needs no side information, so this estimator implements only
