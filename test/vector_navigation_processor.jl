@@ -25,7 +25,7 @@ using Geodesy: ENUfromECEF, wgs84
     @test VectorTrackingLoop(GPSL1CA(); min_tracking_cn0 = 35dBHz).navigation_processor.min_tracking_cn0 == 35dBHz
     # The configuration reads back as built.
     config = NavFilterConfig(; motion_model_order = 3, measurement_deficit_timeout = 5.0s)
-    configured = VectorTrackingLoop(GPSL1CA(); scalar_loop = ScalarTrackingLoop(ThirdOrderAssistedBilinearLF; code_loop_bandwidth = 0.5Hz),
+    configured = VectorTrackingLoop(GPSL1CA(); scalar_loop = ScalarTrackingLoop(; code_loop_bandwidth = 0.5Hz),
         nav_filter_config = config, navigation_update_interval = 20ms, min_tracking_cn0 = 35dBHz)
     @test get_navigation_update_interval(configured) == 0.02s
     @test get_min_tracking_cn0(configured) == 35dBHz
