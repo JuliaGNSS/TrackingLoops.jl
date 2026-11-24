@@ -63,7 +63,8 @@ integration:
 A host reads these fields directly, and the bit synchronizer's state through
 [`is_bit_or_secondary_code_synced`](@ref), [`get_soft_bits`](@ref),
 [`get_secondary_code_phase`](@ref), [`get_num_code_periods_into_bit`](@ref) and
-[`get_bit_polarity`](@ref).
+[`get_bit_polarity`](@ref); the coherent integration time is
+[`get_last_coherent_integration_time`](@ref).
 
 The bit synchronizer's prompt is de-rotated against `driver_carrier_phase_offset`. The
 default (the signal's own) suits the driver; a passenger component (the data half of a
@@ -199,9 +200,7 @@ function PostCorrelationState(
     )
 end
 
-# The latest integration's coherent integration time, first sample and centre sample, on
-# the band's sample count.
-_coherent_integration_time(state::PostCorrelationState) = state.last_num_integrated_samples / state.sampling_frequency
+# The latest integration's first sample and centre sample, on the band's sample count.
 _integration_start(state::PostCorrelationState) = state.last_end_sample_index - state.last_num_integrated_samples
 _integration_center(state::PostCorrelationState) = state.last_end_sample_index - state.last_num_integrated_samples / 2
 
@@ -254,6 +253,16 @@ get_num_code_periods_into_bit(state::PostCorrelationState) =
     is_bit_or_secondary_code_synced(state) ? state.bit_synchronizer.num_code_periods_into_bit : 0
 
 """
+    get_last_coherent_integration_time(state::PostCorrelationState) -> s
+
+The coherent integration time `T` of the latest integration, the samples it integrated
+over the sampling frequency: the `T` [`estimate_cn0`](@ref) and the loops divide by.
+`NaN` s before the first integration.
+"""
+get_last_coherent_integration_time(state::PostCorrelationState) =
+    uconvert(s, state.last_num_integrated_samples / state.sampling_frequency)
+
+"""
     get_bit_polarity(state::PostCorrelationState) -> Int8
 
 The sign the bit synchronizer found the bits at once
@@ -270,7 +279,7 @@ The C/N₀ of the state's estimator at the latest integration's coherent integra
 time, the samples it integrated over the sampling frequency; `-Inf` dB-Hz before the
 first integration (see [`AbstractCN0Estimator`](@ref)).
 """
-estimate_cn0(state::PostCorrelationState) = estimate_cn0(state, _coherent_integration_time(state))
+estimate_cn0(state::PostCorrelationState) = estimate_cn0(state, get_last_coherent_integration_time(state))
 
 estimate_cn0(state::PostCorrelationState, coherent_integration_time) =
     estimate_cn0(state.cn0_estimator, coherent_integration_time)
