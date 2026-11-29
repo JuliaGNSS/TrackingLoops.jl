@@ -336,11 +336,11 @@ end
 
 """
     noise_despreads(estimator::CorrelatorNoiseDensityEstimator, signal::AbstractGNSSSignal,
-                    sample_range, sampling_frequency, intermediate_frequency)
+                    sample_range, sampling_freq, interm_freq)
 
 The despreads a host runs to measure `signal`'s noise over samples
-`sample_range`, sampled at `sampling_frequency` on a band at
-`intermediate_frequency`: an iterator of [`NoiseDespread`](@ref)s, empty for an empty
+`sample_range`, sampled at `sampling_freq` on a band at
+`interm_freq`: an iterator of [`NoiseDespread`](@ref)s, empty for an empty
 slice. Iterate it once, in order, and append each despread with
 [`append_despread_noise!`](@ref).
 
@@ -370,12 +370,12 @@ function noise_despreads(
     estimator::CorrelatorNoiseDensityEstimator,
     signal::AbstractGNSSSignal,
     sample_range::AbstractUnitRange{<:Integer},
-    sampling_frequency,
-    intermediate_frequency,
+    sampling_freq,
+    interm_freq,
 )
     num_samples = length(sample_range)
     code_period = get_code_period(signal)
-    slice_duration = num_samples / sampling_frequency
+    slice_duration = num_samples / sampling_freq
     num_code_periods = round(Int, uconvert(NoUnits, slice_duration / code_period))
     num_despreads = num_samples == 0 ? 0 : min(num_samples, max(1, num_code_periods))
     NoiseDespreads(
@@ -383,8 +383,8 @@ function noise_despreads(
         _next_noise_prn(estimator, signal),
         sample_range,
         num_despreads,
-        sampling_frequency,
-        intermediate_frequency,
+        sampling_freq,
+        interm_freq,
         estimator.carrier_dither,
         estimator.rng,
     )
@@ -410,29 +410,29 @@ Base.length(despreads::NoiseDespreads) = despreads.num_despreads
 end
 
 # One probe of `prn`: the code phase first, then the carrier, one draw each from `rng`.
-@inline function _draw_noise_probe(rng, signal::AbstractGNSSSignal, prn, intermediate_frequency, carrier_dither)
+@inline function _draw_noise_probe(rng, signal::AbstractGNSSSignal, prn, interm_freq, carrier_dither)
     code_phase = rand(rng) * get_code_length(signal)
-    carrier_frequency = intermediate_frequency + (2 * rand(rng) - 1) * carrier_dither
+    carrier_frequency = interm_freq + (2 * rand(rng) - 1) * carrier_dither
     NoiseProbe(signal, Int(prn), code_phase, get_chip_rate(signal), carrier_frequency)
 end
 
 """
     draw_noise_probe(estimator::CorrelatorNoiseDensityEstimator, signal::AbstractGNSSSignal,
-                     intermediate_frequency) -> NoiseProbe
+                     interm_freq) -> NoiseProbe
 
-Draw the next [`NoiseProbe`](@ref) for `signal` on a band at `intermediate_frequency`:
+Draw the next [`NoiseProbe`](@ref) for `signal` on a band at `interm_freq`:
 the next PRN of the rotation (carried in the newest observation of the window, so two
 draws before an append share it), a random code phase and a carrier within
 ±`carrier_dither`, from the estimator's `rng`. A hardware host draws one per redraw,
 programs its noise channel with it and appends every dump with [`append_noise_correlator_outputs!`](@ref); see
 [A hardware noise channel](@ref) for how often to redraw.
 """
-draw_noise_probe(estimator::CorrelatorNoiseDensityEstimator, signal::AbstractGNSSSignal, intermediate_frequency) =
+draw_noise_probe(estimator::CorrelatorNoiseDensityEstimator, signal::AbstractGNSSSignal, interm_freq) =
     _draw_noise_probe(
         estimator.rng,
         signal,
         _next_noise_prn(estimator, signal),
-        intermediate_frequency,
+        interm_freq,
         estimator.carrier_dither,
     )
 
@@ -484,10 +484,10 @@ end
 
 """
     append_noise_correlator_outputs!(estimator::CorrelatorNoiseDensityEstimator, probe::NoiseProbe,
-                       correlator_outputs, num_samples, sampling_frequency) -> estimator
+                       correlator_outputs, num_samples, sampling_freq) -> estimator
 
 Append the observation of `probe` measured over `num_samples` samples at
-`sampling_frequency`: `correlator_outputs` are the outputs of [`get_noise_correlator_bank`](@ref). The
+`sampling_freq`: `correlator_outputs` are the outputs of [`get_noise_correlator_bank`](@ref). The
 correlator outputs are independent, so they pool into one power sum, or into the spatial covariance
 `Σ b·bᴴ` for an array, which each satellite reduces to its own floor `wᴴR̂w` at C/N₀
 time; the observation spans the samples every correlator integrated, under the probe's PRN.
@@ -498,7 +498,7 @@ A hardware host passes each dump's own sample count. Allocates nothing.
     probe::NoiseProbe,
     correlator_outputs,
     num_samples::Integer,
-    sampling_frequency,
+    sampling_freq,
 )
     num_correlators = length(correlator_outputs)
     append_noise_observation!(
@@ -507,10 +507,10 @@ A hardware host passes each dump's own sample count. Allocates nothing.
             _pool_correlator_outputs(correlator_outputs, NumAnts(estimator)),
             num_correlators,
             num_correlators * num_samples,
-            sampling_frequency,
+            sampling_freq,
             get_code_amplitude(probe.signal),
             probe.prn,
-            num_samples / sampling_frequency,
+            num_samples / sampling_freq,
         ),
     )
 end

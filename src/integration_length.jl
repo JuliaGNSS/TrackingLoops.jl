@@ -69,12 +69,12 @@ integration actually covered, recovered from its sample count.
 @inline function calc_num_code_periods_for_bit_sync(
     signal::AbstractGNSSSignal,
     num_integrated_samples::Integer,
-    sampling_frequency,
+    sampling_freq,
     bit_or_secondary_code_synced::Bool,
 )
     bit_or_secondary_code_synced || return 1
     round(
         Int,
-        uconvert(NoUnits, num_integrated_samples / (sampling_frequency * get_code_period(signal))),
+        uconvert(NoUnits, num_integrated_samples / (sampling_freq * get_code_period(signal))),
     )
 end

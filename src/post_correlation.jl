@@ -225,7 +225,7 @@ _sampling_frequency_hz(post_correlation_state::PostCorrelationState) = Float64(u
 _end_time(post_correlation_state::PostCorrelationState) = post_correlation_state.last_end_sample_index / _sampling_frequency_hz(post_correlation_state)
 
 # A sampling frequency in Hz, as the state keeps it.
-_sampling_frequency(sampling_frequency) = Float64(ustrip(Hz, sampling_frequency)) * Hz
+_sampling_frequency(sampling_freq) = Float64(ustrip(Hz, sampling_freq)) * Hz
 
 is_bit_or_secondary_code_synced(state::PostCorrelationState) =
     is_bit_or_secondary_code_synced(state.bit_synchronizer)
@@ -353,7 +353,7 @@ is_dataless_with_secondary_code(signal::AbstractGNSSSignal) =
     Int8(0)
 
 """
-    process_correlator_bank_output!(state::PostCorrelationState, correlator_bank_output, sampling_frequency,
+    process_correlator_bank_output!(state::PostCorrelationState, correlator_bank_output, sampling_freq,
                  noise_density, noise_density_ready;
                  secondary_code_wiped = is_bit_or_secondary_code_synced(state),
                  command_issue_sample_index = correlator_bank_output.end_sample_index, sample_index_offset = 0)
@@ -390,7 +390,7 @@ and its polarity is `0`.
 @inline function process_correlator_bank_output!(
     state::PostCorrelationState,
     correlator_bank_output::CorrelatorBankOutput,
-    sampling_frequency,
+    sampling_freq,
     noise_density,
     noise_density_ready::Bool;
     secondary_code_wiped::Bool = is_bit_or_secondary_code_synced(state),
@@ -415,7 +415,7 @@ and its polarity is `0`.
     num_code_periods_for_bit_sync = calc_num_code_periods_for_bit_sync(
         signal,
         correlator_bank_output.num_integrated_samples,
-        sampling_frequency,
+        sampling_freq,
         synced_before,
     )
     # Floor at 1 for the fractional-period integration right after a sync phase snap.
@@ -432,7 +432,7 @@ and its polarity is `0`.
         !drop_prompt,
         scalar_noise_density,
         noise_density_ready,
-        correlator_bank_output.num_integrated_samples / sampling_frequency,
+        correlator_bank_output.num_integrated_samples / sampling_freq,
     )
     # 5. Bit synchronization: the sync search, or the bit accumulation once synced.
     bit_synchronizer = update_bit_sync!(
@@ -460,7 +460,7 @@ and its polarity is `0`.
         signal,
         prn,
         driver_carrier_phase_offset,
-        _sampling_frequency(sampling_frequency),
+        _sampling_frequency(sampling_freq),
         bit_synchronizer,
         cn0_estimator,
         post_corr_filter,

@@ -14,14 +14,14 @@ function dll_disc(
     signal::AbstractGNSSSignal,
     correlator_bank::EarlyPromptLateCorrelatorBank,
     code_doppler,
-    sampling_frequency,
+    sampling_freq,
 )
-    code_frequency = code_doppler + get_chip_rate(signal)
-    code_phase_delta = code_frequency / sampling_frequency
+    code_freq = code_doppler + get_chip_rate(signal)
+    code_phase_delta = code_freq / sampling_freq
     E = abs(get_early(correlator_bank))
     L = abs(get_late(correlator_bank))
     distance_between_early_and_late =
-        calc_early_late_sample_spacing(correlator_bank, sampling_frequency, code_frequency) *
+        calc_early_late_sample_spacing(correlator_bank, sampling_freq, code_freq) *
         code_phase_delta
     (2 - distance_between_early_and_late) / 2 * (E - L) / (E + L)
 end
@@ -71,21 +71,21 @@ function dll_disc(
     signal::AbstractGNSSSignal,
     correlator_bank::VeryEarlyPromptLateCorrelatorBank,
     code_doppler,
-    sampling_frequency,
+    sampling_freq,
 )
-    code_frequency = code_doppler + get_chip_rate(signal)
-    code_phase_delta = upreferred(code_frequency / sampling_frequency)
+    code_freq = code_doppler + get_chip_rate(signal)
+    code_phase_delta = upreferred(code_freq / sampling_freq)
     inner_offset =
         calc_correlator_sample_offset(
             correlator_bank.preferred_early_late_to_prompt_spacing,
-            sampling_frequency,
-            code_frequency,
+            sampling_freq,
+            code_freq,
         ) * code_phase_delta
     outer_offset =
         calc_correlator_sample_offset(
             correlator_bank.preferred_very_early_late_to_prompt_spacing,
-            sampling_frequency,
-            code_frequency,
+            sampling_freq,
+            code_freq,
         ) * code_phase_delta
     # Constant message: this path is compiled with `juliac --trim`.
     min(inner_offset, outer_offset) < 1 || throw(

@@ -79,7 +79,7 @@ end
 # roles and fills this part and `DecodingState`.
 mutable struct DriverState
     last_end_sample_index::Int
-    # Of the signal's band: the end is at `last_end_sample_index / sampling_frequency`
+    # Of the signal's band: the end is at `last_end_sample_index / sampling_freq`
     # on the integrations' time grid (`_last_end_time`).
     sampling_frequency::typeof(1.0Hz)
     last_code_phase::Float64 # chips, as the integration reported it; `NaN` if it did not
@@ -688,32 +688,32 @@ get_vector_tracking_members(tracking_loop::VectorTrackingLoop) = tracking_loop.n
 # Time on the integrations' grid
 
 # The measurement epochs are compared with the integrations in samples, on each signal's own
-# grid, not in seconds since the origin: `sample_index / fs` and `k · Δt_nav` round apart as
+# grid, not in seconds since the origin: `sample_index / sampling_freq` and `k · Δt_nav` round apart as
 # the session grows, by nanoseconds after a year, while sample indices stay exact.
 
 _update_interval_seconds(nav_processor::NavigationProcessor) = ustrip(s, nav_processor.update_interval)
 # Where a signal's last integration ended (s) on the integrations' time grid.
 _last_end_time(role::Union{DriverState,DecodingState}) = role.last_end_sample_index / ustrip(Hz, role.sampling_frequency)
 
-# The samples an update interval spans at `fs` (Hz), snapped to the whole number it is
+# The samples an update interval spans at `sampling_freq` (Hz), snapped to the whole number it is
 # meant to be when it comes out within a millionth of a sample of one (70 ms at 5 MHz is a
 # hair over 350000 in binary).
-function _samples_per_update(nav_processor::NavigationProcessor, fs)
-    num_samples = _update_interval_seconds(nav_processor) * fs
+function _samples_per_update(nav_processor::NavigationProcessor, sampling_freq)
+    num_samples = _update_interval_seconds(nav_processor) * sampling_freq
     whole = round(num_samples)
     abs(num_samples - whole) < 1e-6 ? whole : num_samples
 end
 
-# Epoch `epoch_index` as a sample index on the grid of a signal sampled at `fs` (Hz); exact
+# Epoch `epoch_index` as a sample index on the grid of a signal sampled at `sampling_freq` (Hz); exact
 # where an update interval spans whole samples.
-_epoch_sample_index(nav_processor::NavigationProcessor, epoch_index::Int, fs) =
-    epoch_index * _samples_per_update(nav_processor, fs)
+_epoch_sample_index(nav_processor::NavigationProcessor, epoch_index::Int, sampling_freq) =
+    epoch_index * _samples_per_update(nav_processor, sampling_freq)
 
-# The first epoch not before sample index `sample_index` of a signal sampled at `fs` (Hz)
+# The first epoch not before sample index `sample_index` of a signal sampled at `sampling_freq` (Hz)
 # (`sample_index / samples_per_update` may round to either side), or not before a role's
 # last integration end.
-function _epoch_at_or_after(nav_processor::NavigationProcessor, sample_index, fs)
-    num_samples = _samples_per_update(nav_processor, fs)
+function _epoch_at_or_after(nav_processor::NavigationProcessor, sample_index, sampling_freq)
+    num_samples = _samples_per_update(nav_processor, sampling_freq)
     epoch_index = ceil(Int, sample_index / num_samples)
     (epoch_index - 1) * num_samples >= sample_index ? epoch_index - 1 :
     epoch_index * num_samples < sample_index ? epoch_index + 1 : epoch_index
@@ -1051,7 +1051,7 @@ function _assign_commands!(acc, group, group_index, nav_processor)
     acc
 end
 
-# The slot's commands applied at sample `application_sample_index` of a device sampling at `fs`
+# The slot's commands applied at sample `application_sample_index` of a device sampling at `sampling_freq`
 # (Hz): the code correction, the carrier Doppler ramp from the predicted Dopplers there and one
 # update interval later (with the replica's code moved on at its NCO command), and the
 # feedback delay (s) after the measurement epoch.
@@ -1059,13 +1059,13 @@ function _commands_at_application(
     nav_processor::NavigationProcessor,
     group::VectorTrackingSlotGroup,
     slot::VectorTrackingSlot,
-    fs,
+    sampling_freq,
     nco_history,
     application_sample_index::Int64,
 )
     # A command applied on the epoch itself may read a rounding error early.
-    feedback_delay = (application_sample_index - _epoch_sample_index(nav_processor, nav_processor.last_update_epoch_index, fs)) / fs
-    -1 / fs <= feedback_delay <= MAX_FEEDBACK_DELAY_UPDATE_INTERVALS * _update_interval_seconds(nav_processor) || throw(
+    feedback_delay = (application_sample_index - _epoch_sample_index(nav_processor, nav_processor.last_update_epoch_index, sampling_freq)) / sampling_freq
+    -1 / sampling_freq <= feedback_delay <= MAX_FEEDBACK_DELAY_UPDATE_INTERVALS * _update_interval_seconds(nav_processor) || throw(
         ArgumentError(
             "a command must take effect between zero and $(MAX_FEEDBACK_DELAY_UPDATE_INTERVALS) navigation " *
             "update intervals after the epoch whose commands it carries",
@@ -1076,7 +1076,7 @@ function _commands_at_application(
     chip_rate = ustrip(Hz, get_chip_rate(group.driver_signal))
     code_command = ustrip(Hz, calc_mean_nco_command(nco_history, slot.driver.last_end_sample_index, application_sample_index).code_doppler)
     chips = slot.driver.chips_since_epoch +
-        _replica_chips(nco_history, slot.driver.last_end_sample_index, application_sample_index, fs * Hz, chip_rate * Hz)
+        _replica_chips(nco_history, slot.driver.last_end_sample_index, application_sample_index, sampling_freq * Hz, chip_rate * Hz)
     member = nav_processor.workspace.members[slot.member_index]
     # The code correction removes the range error where the command takes effect (TOW-based,
     # atmosphere-corrected, no discriminator term); the carrier is the predicted Doppler itself,

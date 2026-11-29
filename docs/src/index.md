@@ -55,14 +55,14 @@ integration and every loop:
 using TrackingLoops, GNSSSignals, Unitful
 
 signal = GPSL1CA()
-fs = 4e6u"Hz"
+sampling_freq = 4e6u"Hz"
 tracking_loop = ScalarTrackingLoop()
 loop_state = init_loop_state(tracking_loop, signal, carrier_doppler, code_doppler)  # one per satellite
 post_correlation_state = PostCorrelationState(signal, prn)  # bit synchronizer, C/N₀ estimator, post-correlation filter
 
 # For every coherent integration `correlator_bank_output::CorrelatorBankOutput` the correlator bank produced:
 post_correlation_state =
-    process_correlator_bank_output!(post_correlation_state, correlator_bank_output, fs, noise_density, noise_density_ready)
+    process_correlator_bank_output!(post_correlation_state, correlator_bank_output, sampling_freq, noise_density, noise_density_ready)
 post_correlation_state.last_sync_event == TrackingLoops.SYNC_LOST &&
     @warn "integration crossed a navigation-bit boundary; bit sync restarted"
 loop_state, carrier_doppler, code_doppler = step_loop!(tracking_loop, loop_state, post_correlation_state,

@@ -66,8 +66,8 @@ despreads = TrackingLoops.noise_despreads(
     estimator,
     signal,
     sample_range,
-    sampling_frequency,
-    intermediate_frequency,
+    sampling_freq,
+    interm_freq,
 )
 for despread in despreads
     correlator_outputs = despread_on_kernel(correlator_bank, despread)
@@ -85,11 +85,11 @@ PRN, code phase, code frequency and carrier, and appends every dump over the dum
 sample count with [`append_noise_correlator_outputs!`](@ref TrackingLoops.append_noise_correlator_outputs!):
 
 ```julia
-probe = TrackingLoops.draw_noise_probe(estimator, signal, intermediate_frequency)
+probe = TrackingLoops.draw_noise_probe(estimator, signal, interm_freq)
 program_noise_channel!(device, probe)                   # the host's driver call
 for dump in noise_channel_dumps(device)                 # until the next redraw
     TrackingLoops.append_noise_correlator_outputs!(estimator, probe, dump.correlator_outputs,
-        dump.num_integrated_samples, sampling_frequency)
+        dump.num_integrated_samples, sampling_freq)
 end
 ```
 
