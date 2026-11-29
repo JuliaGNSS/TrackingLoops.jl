@@ -22,10 +22,10 @@ end
 CarrierDopplerRamp() = CarrierDopplerRamp(NaN * Hz, 0.0Hz / s, typemin(Int))
 
 # The ramp's Doppler (Hz) at the sample `sample_index` of the integrations' grid sampled at
-# `fs` (Hz), unit-free as the residual PLL's states it is added to. The time since the
+# `sampling_freq` (Hz), unit-free as the residual PLL's states it is added to. The time since the
 # start is a difference of sample indices, exact however long a session runs.
-@inline _doppler_at(ramp::CarrierDopplerRamp, sample_index, fs) =
-    ustrip(Hz, ramp.doppler) + ustrip(Hz / s, ramp.doppler_rate) * ((sample_index - ramp.start_sample_index) / fs)
+@inline _doppler_at(ramp::CarrierDopplerRamp, sample_index, sampling_freq) =
+    ustrip(Hz, ramp.doppler) + ustrip(Hz / s, ramp.doppler_rate) * ((sample_index - ramp.start_sample_index) / sampling_freq)
 
 """
 $(SIGNATURES)
@@ -139,13 +139,13 @@ function _initialized_residual_pll(
 end
 
 # The residual PLL against the ramp `new` in place of `old`, its estimates of the
-# incoming Doppler and of its rate unmoved; `fs` (Hz) dates the prompts. The loop filter
+# incoming Doppler and of its rate unmoved; `sampling_freq` (Hz) dates the prompts. The loop filter
 # restarts at its estimate at the end of its latest prompt's integration (before the
 # first: at the start of its first, where the old ramp took over), so it goes on
 # integrating from there; the filter's output is moved by the step at that prompt's centre.
-function _residual_pll_on_new_ramp(residual_pll::ResidualPLL, old::CarrierDopplerRamp, new::CarrierDopplerRamp, fs)
+function _residual_pll_on_new_ramp(residual_pll::ResidualPLL, old::CarrierDopplerRamp, new::CarrierDopplerRamp, sampling_freq)
     span = residual_pll.last_prompt_span
-    step_at(sample_index) = _doppler_at(new, sample_index, fs) - _doppler_at(old, sample_index, fs)
+    step_at(sample_index) = _doppler_at(new, sample_index, sampling_freq) - _doppler_at(old, sample_index, sampling_freq)
     filter_sample_index = _has_span(span) ? span.end_sample_index : old.start_sample_index
     prompt_sample_index = _has_span(span) ? _center(span) : old.start_sample_index
     loop_filter = residual_pll.loop_filter
@@ -198,41 +198,41 @@ end
 _reset_to_ramp(residual_pll::ResidualPLL, lock::ResidualPLLLock) =
     ResidualPLL(residual_pll; carrier_frequency_correction = 0.0Hz, loop_filter = reinit(residual_pll.loop_filter), lock)
 
-# The residual phase (cycles) predicted `samples_since_prompt` samples (at `fs`, Hz) after the
+# The residual phase (cycles) predicted `samples_since_prompt` samples (at `sampling_freq`, Hz) after the
 # latest prompt's centre: the incoming phase advances at the ramp plus the loop filter's
 # output, the replica by `replica_cycles` from that prompt's centre.
-@inline function _predicted_phase(residual_pll::ResidualPLL, ramp::CarrierDopplerRamp, samples_since_prompt, fs, replica_cycles)
-    dt = samples_since_prompt / fs
+@inline function _predicted_phase(residual_pll::ResidualPLL, ramp::CarrierDopplerRamp, samples_since_prompt, sampling_freq, replica_cycles)
+    dt = samples_since_prompt / sampling_freq
     # The ramp's mean Doppler since that prompt is its value halfway there.
-    mean_doppler = _doppler_at(ramp, _center(residual_pll.last_prompt_span) + samples_since_prompt / 2, fs)
+    mean_doppler = _doppler_at(ramp, _center(residual_pll.last_prompt_span) + samples_since_prompt / 2, sampling_freq)
     residual_pll.predicted_prompt_phase + (mean_doppler + ustrip(Hz, residual_pll.carrier_frequency_correction)) * dt - replica_cycles
 end
 
 # The residual phase (cycles) of a `VectorLoopState`'s residual PLL predicted
-# `samples_since_end` samples (at `fs`, Hz) after the end of the latest prompt's integration:
+# `samples_since_end` samples (at `sampling_freq`, Hz) after the end of the latest prompt's integration:
 # the replica advancing by the second half of that integration (`last_replica_tail`),
 # then by the commands it ran on from its end. `NaN` while that half is unknown. Exact from
 # the integration's end on; within the half it takes the later commands to have run there.
-@inline function _residual_phase_after(loop_state, samples_since_end, fs, nco_history)
+@inline function _residual_phase_after(loop_state, samples_since_end, sampling_freq, nco_history)
     (; residual_pll, ramp) = loop_state
     isnan(loop_state.last_replica_tail) && return NaN
     _predicted_phase(
         residual_pll,
         ramp,
         samples_since_end + residual_pll.last_prompt_span.num_samples / 2,
-        fs,
-        _replica_cycles_after(loop_state, samples_since_end, fs, nco_history),
+        sampling_freq,
+        _replica_cycles_after(loop_state, samples_since_end, sampling_freq, nco_history),
     )
 end
 
 # The cycles of the replica's carrier from the middle of the latest prompt's integration to
-# `samples_since_end` samples (at `fs`, Hz) after its end: its second half
+# `samples_since_end` samples (at `sampling_freq`, Hz) after its end: its second half
 # (`last_replica_tail`), then the commands it ran on from the end, through any gap.
-@inline function _replica_cycles_after(loop_state, samples_since_end, fs, nco_history)
+@inline function _replica_cycles_after(loop_state, samples_since_end, sampling_freq, nco_history)
     samples_since_end == 0 && return loop_state.last_replica_tail
     end_sample_index = loop_state.residual_pll.last_prompt_span.end_sample_index
     command = calc_mean_nco_command(nco_history, end_sample_index, end_sample_index + samples_since_end).carrier_doppler
-    loop_state.last_replica_tail + ustrip(Hz, command) * (samples_since_end / fs)
+    loop_state.last_replica_tail + ustrip(Hz, command) * (samples_since_end / sampling_freq)
 end
 
 # One integration through a `VectorLoopState`'s residual PLL: predict the phase to the
@@ -241,7 +241,7 @@ end
 # PLL and the wiped prompt.
 function _step_residual_pll(loop_state, post_correlation_state::PostCorrelationState, replica_cycles)
     (; residual_pll, ramp) = loop_state
-    fs = _sampling_frequency_hz(post_correlation_state)
+    sampling_freq = _sampling_frequency_hz(post_correlation_state)
     coherent_integration_time = get_last_coherent_integration_time(post_correlation_state)
     span = _integration_span(post_correlation_state)
     polarity = post_correlation_state.last_carrier_phase_polarity
@@ -249,7 +249,7 @@ function _step_residual_pll(loop_state, post_correlation_state::PostCorrelationS
     # The scalar loop hands over phase-locked: the first prompt is read as is.
     first_integration = !_has_span(residual_pll.last_prompt_span) || isnan(replica_cycles)
     predicted_phase = first_integration ? 0.0 :
-        _predicted_phase(residual_pll, ramp, _samples_since_center(residual_pll.last_prompt_span, span), fs, replica_cycles)
+        _predicted_phase(residual_pll, ramp, _samples_since_center(residual_pll.last_prompt_span, span), sampling_freq, replica_cycles)
 
     wiped = _rotated(post_correlation_state.last_filtered_correlator_bank, cis(-2π * predicted_phase))
     phase_error = pll_disc(wiped; polarity)
@@ -333,10 +333,10 @@ function _bit_prompt_phase(
     latest = residual_pll.last_prompt_span
     _has_span(latest) || return NaN
     is_driver && return residual_pll.predicted_prompt_phase
-    fs = _sampling_frequency_hz(post_correlation_state)
+    sampling_freq = _sampling_frequency_hz(post_correlation_state)
     span = _integration_span(post_correlation_state)
     _samples_since_center(latest, span) > 0.5 &&
-        return _residual_phase_after(loop_state, _samples_since_center(latest, span) - latest.num_samples / 2, fs, nco_history)
+        return _residual_phase_after(loop_state, _samples_since_center(latest, span) - latest.num_samples / 2, sampling_freq, nco_history)
     history.count == 0 && return NaN
     n = Base.length(history.spans)
     nearest = history.newest
@@ -346,5 +346,5 @@ function _bit_prompt_phase(
     end
     oldest = history.spans[mod1(history.newest - history.count + 1, n)]
     -_samples_since_center(oldest, span) > max(latest.num_samples, span.num_samples) && return NaN
-    history.phases[nearest] + ustrip(Hz, residual_pll.carrier_frequency_correction) * _samples_since_center(history.spans[nearest], span) / fs
+    history.phases[nearest] + ustrip(Hz, residual_pll.carrier_frequency_correction) * _samples_since_center(history.spans[nearest], span) / sampling_freq
 end

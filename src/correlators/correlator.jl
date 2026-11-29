@@ -152,11 +152,11 @@ Calculate the total spacing between early and late correlator in samples.
 """
 function calc_early_late_sample_spacing(
     correlator_bank::AbstractEarlyPromptLateCorrelatorBank,
-    sampling_frequency,
-    code_frequency,
+    sampling_freq,
+    code_freq,
 )
     sample_shifts =
-        calc_correlator_sample_offsets(correlator_bank, sampling_frequency, code_frequency)
+        calc_correlator_sample_offsets(correlator_bank, sampling_freq, code_freq)
     sample_shifts[get_early_index(correlator_bank)] -
     sample_shifts[get_late_index(correlator_bank)]
 end
@@ -195,18 +195,18 @@ function normalize(correlator_bank::AbstractCorrelatorBank, num_integrated_sampl
 end
 
 """
-    calc_correlator_sample_offset(preferred_code_offset, sampling_frequency,
-                                              code_frequency) -> Int
+    calc_correlator_sample_offset(preferred_code_offset, sampling_freq,
+                                              code_freq) -> Int
 
 The whole number of samples closest to `preferred_code_offset` chips at
-`sampling_frequency` and `code_frequency`, and at least one, so that two correlators never
+`sampling_freq` and `code_freq`, and at least one, so that two correlators never
 coincide. A correlator bank's [`calc_correlator_sample_offsets`](@ref) places its correlators with it.
 """
 function calc_correlator_sample_offset(
     preferred_code_offset,
-    sampling_frequency,
-    code_frequency,
+    sampling_freq,
+    code_freq,
 )
-    sample_shift = round(Int, preferred_code_offset * sampling_frequency / code_frequency)
+    sample_shift = round(Int, preferred_code_offset * sampling_freq / code_freq)
     max(1, sample_shift)
 end

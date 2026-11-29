@@ -380,12 +380,12 @@ reinit_loop_state(
     center,
     shift,
     coherent_integration_time,
-    sampling_frequency,
+    sampling_freq,
 )
     f_hat = loop_state.initial_carrier_doppler +
         predict_frequency(loop_state.carrier_loop_filter, coherent_integration_time / 2)
     scheduled_carrier_doppler = calc_mean_nco_command(nco_history, center, center + shift).carrier_doppler
-    wrap_phase_error(phase_error + ustrip(NoUnits, shift * (f_hat - scheduled_carrier_doppler) / sampling_frequency); polarity)
+    wrap_phase_error(phase_error + ustrip(NoUnits, shift * (f_hat - scheduled_carrier_doppler) / sampling_freq); polarity)
 end
 
 """
@@ -563,10 +563,10 @@ is_phase_locked(loop_state::ScalarLoopState) =
     get_phase_lock_indicator(loop_state) >= _PHASE_LOCK_THRESHOLD
 
 """
-    calc_carrier_phase_correction(loop_state, nco_history, sample_index, sampling_frequency) -> Float64
+    calc_carrier_phase_correction(loop_state, nco_history, sample_index, sampling_freq) -> Float64
 
 The carrier phase (cycles) the loop estimates the incoming carrier to lead the
-replica by at `sample_index` (of the integrations' grid at `sampling_frequency`), with
+replica by at `sample_index` (of the integrations' grid at `sampling_freq`), with
 `nco_history` describing the commands the replica ran on up to there, an [`NCOTimeline`](@ref) or
 a [`ConstantNCOCommand`](@ref). The replica's carrier phase plus this is the loop's
 estimate of the incoming carrier phase, the carrier-phase measurement a host
@@ -602,7 +602,7 @@ calc_carrier_phase_correction(
     loop_state,
     nco_history,
     sample_index,
-    sampling_frequency,
+    sampling_freq,
 ) = 0.0
 
 # ── What a loop knows of the navigation solution ───────────────────────

@@ -1,7 +1,7 @@
 # ─────────────────────────────────────────────────────────────────────────────
 # The per-integration side of the navigation processor (see `step_loop!`).
 #
-# Times are `sample_index / sampling_frequency` seconds since an origin shared by every
+# Times are `sample_index / sampling_freq` seconds since an origin shared by every
 # satellite; the measurement epochs are the multiples of the update interval.
 # ─────────────────────────────────────────────────────────────────────────────
 
@@ -139,9 +139,9 @@ function _step_vector_integration(
 end
 
 # The chips the replica advances over device samples `[from, to)` at the sampling
-# frequency `fs`: the nominal `chip_rate` plus the mean code command it ran on.
-_replica_chips(nco_history, from, to, fs, chip_rate) =
-    ustrip(NoUnits, (to - from) / fs * (chip_rate + calc_mean_nco_command(nco_history, from, to).code_doppler))
+# frequency `sampling_freq`: the nominal `chip_rate` plus the mean code command it ran on.
+_replica_chips(nco_history, from, to, sampling_freq, chip_rate) =
+    ustrip(NoUnits, (to - from) / sampling_freq * (chip_rate + calc_mean_nco_command(nco_history, from, to).code_doppler))
 
 # ─────────────────────────────────────────────────────────────────────────────
 # Registration
@@ -246,17 +246,17 @@ function _apply_nav_filter_feedback(
     nav_processor = tracking_loop.navigation_processor
     id = nav_processor.update_index
     loop_state.applied_update_index == id && return loop_state
-    fs = _sampling_frequency_hz(post_correlation_state)
+    sampling_freq = _sampling_frequency_hz(post_correlation_state)
     slot_in_loop = slot.vector_controlled
     if slot_in_loop && !loop_state.vector_controlled
         loop_state = _set_vector_controlled(loop_state, true)
     elseif !slot_in_loop && loop_state.vector_controlled
-        loop_state = _hand_over_to_scalar_loop(tracking_loop.scalar_loop, loop_state, nco_history, application_sample_index, fs)
+        loop_state = _hand_over_to_scalar_loop(tracking_loop.scalar_loop, loop_state, nco_history, application_sample_index, sampling_freq)
     end
     if slot_in_loop && slot.commanded_update_index == id
         code_frequency_correction, ramp, feedback_delay =
-            _commands_at_application(nav_processor, group, slot, fs, nco_history, application_sample_index)
-        loop_state = _set_vector_commands(loop_state, code_frequency_correction * Hz, ramp, feedback_delay * s, nco_history, application_sample_index, fs)
+            _commands_at_application(nav_processor, group, slot, sampling_freq, nco_history, application_sample_index)
+        loop_state = _set_vector_commands(loop_state, code_frequency_correction * Hz, ramp, feedback_delay * s, nco_history, application_sample_index, sampling_freq)
     end
     VectorLoopState(loop_state; applied_update_index = id)
 end

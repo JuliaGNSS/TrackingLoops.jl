@@ -147,33 +147,33 @@ each satellite's floor is `wᴴR̂w` under its own weights.
 calc_noise_observation(
     accumulation::Complex,
     num_integrated_samples,
-    sampling_frequency;
+    sampling_freq;
     code_amplitude = 1,
     prn::Integer = 0,
 ) = _noise_observation(
     abs2(accumulation),
     1,
     num_integrated_samples,
-    sampling_frequency,
+    sampling_freq,
     code_amplitude,
     prn,
-    num_integrated_samples / sampling_frequency,
+    num_integrated_samples / sampling_freq,
 )
 
 calc_noise_observation(
     accumulation::StaticVector{M,<:Complex},
     num_integrated_samples,
-    sampling_frequency;
+    sampling_freq;
     code_amplitude = 1,
     prn::Integer = 0,
 ) where {M} = _noise_observation(
     accumulation * accumulation',
     1,
     num_integrated_samples,
-    sampling_frequency,
+    sampling_freq,
     code_amplitude,
     prn,
-    num_integrated_samples / sampling_frequency,
+    num_integrated_samples / sampling_freq,
 )
 
 """
@@ -187,9 +187,9 @@ Pre-summing must be **incoherent** (`Σ|B_m|²`, never `|Σ B_m|²`). `M > 1` on
 cuts host traffic; one observation per dump is what [`calc_noise_observation`](@ref)
 covers.
 
-`duration` defaults to `total_samples / sampling_frequency`, right for
+`duration` defaults to `total_samples / sampling_freq`, right for
 consecutive despreads. Pass it explicitly when they are **simultaneous**
-(e.g. correlator outputs over the same `N` samples: `N / sampling_frequency`).
+(e.g. correlator outputs over the same `N` samples: `N / sampling_freq`).
 
 For an antenna array, pass `Σ_m B_m·B_mᴴ` as an `SMatrix` (sum the outer
 products, never the outer product of the sum).
@@ -198,15 +198,15 @@ calc_noise_observation_from_correlator_powers(
     accumulated_power,
     num_squared_magnitudes,
     total_samples,
-    sampling_frequency;
+    sampling_freq;
     code_amplitude = 1,
     prn::Integer = 0,
-    duration = total_samples / sampling_frequency,
+    duration = total_samples / sampling_freq,
 ) = _noise_observation(
     accumulated_power,
     num_squared_magnitudes,
     total_samples,
-    sampling_frequency,
+    sampling_freq,
     code_amplitude,
     prn,
     duration,
@@ -229,16 +229,16 @@ For an antenna array, pass `Σ x·xᴴ` as an `SMatrix`.
 calc_noise_observation_from_samples(
     accumulated_power,
     num_samples,
-    sampling_frequency;
+    sampling_freq;
     prn::Integer = 0,
 ) = _noise_observation(
     accumulated_power,
     num_samples,
     num_samples,
-    sampling_frequency,
+    sampling_freq,
     1,
     prn,
-    num_samples / sampling_frequency,
+    num_samples / sampling_freq,
 )
 
 # Shared core of the three builders: `N₀ = power / (total_samples · A_c² · f_s)`.
@@ -259,13 +259,13 @@ calc_noise_observation_from_samples(
     accumulated_power,
     num_squared_magnitudes,
     total_samples,
-    sampling_frequency,
+    sampling_freq,
     code_amplitude,
     prn,
     duration,
 )
     density = _canonical_density(
-        accumulated_power / (total_samples * code_amplitude^2 * sampling_frequency),
+        accumulated_power / (total_samples * code_amplitude^2 * sampling_freq),
     )
     NoiseObservation(
         density,

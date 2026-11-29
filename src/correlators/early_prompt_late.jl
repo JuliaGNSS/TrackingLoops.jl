@@ -59,13 +59,13 @@ Replica shifts relative to the prompt in samples, from latest to earliest replic
 """
 function calc_correlator_sample_offsets(
     correlator_bank::EarlyPromptLateCorrelatorBank,
-    sampling_frequency,
-    code_frequency,
+    sampling_freq,
+    code_freq,
 )
     sample_shift = calc_correlator_sample_offset(
         correlator_bank.preferred_early_late_to_prompt_spacing,
-        sampling_frequency,
-        code_frequency,
+        sampling_freq,
+        code_freq,
     )
     SVector(-sample_shift, 0, sample_shift)
 end

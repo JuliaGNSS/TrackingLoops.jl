@@ -114,7 +114,7 @@ integration, and steps the tracking loop on it:
 
 ```julia
 post_correlation_state =
-    process_correlator_bank_output!(post_correlation_state, correlator_bank_output, fs, noise_density, noise_density_ready)
+    process_correlator_bank_output!(post_correlation_state, correlator_bank_output, sampling_freq, noise_density, noise_density_ready)
 loop_state, carrier_doppler, code_doppler =
     step_loop!(tracking_loop, loop_state, post_correlation_state, nco_history, application_sample_index)
 ```

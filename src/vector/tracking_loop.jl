@@ -311,14 +311,13 @@ get_phase_lock_indicator(loop_state::VectorLoopState) =
     get_phase_lock_indicator(loop_state.scalar_state)
 is_phase_locked(loop_state::VectorLoopState) =
     loop_state.vector_controlled ? loop_state.residual_pll.lock.locked : is_phase_locked(loop_state.scalar_state)
-function calc_carrier_phase_correction(loop_state::VectorLoopState, nco_history, sample_index, sampling_frequency)
+function calc_carrier_phase_correction(loop_state::VectorLoopState, nco_history, sample_index, sampling_freq)
     residual_pll = loop_state.residual_pll
     loop_state.vector_controlled || return 0.0
     # Both are set by the first driver integration.
     _has_span(residual_pll.last_prompt_span) || return 0.0
     isnan(loop_state.last_replica_tail) && return 0.0
-    fs = Float64(ustrip(Hz, sampling_frequency))
-    _residual_phase_after(loop_state, sample_index - residual_pll.last_prompt_span.end_sample_index, fs, nco_history)
+    _residual_phase_after(loop_state, sample_index - residual_pll.last_prompt_span.end_sample_index, Float64(ustrip(Hz, sampling_freq)), nco_history)
 end
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -341,21 +340,21 @@ _set_vector_controlled(loop_state::VectorLoopState, vector_controlled::Bool) =
     )
 
 # Out of the vector loop (`_set_vector_controlled`) with `scalar_loop`'s state re-initialised at the sample `application_sample_index`
-# (integrations' grid at `fs`, Hz) where the release takes effect: at the residual PLL's estimate of
+# (integrations' grid at `sampling_freq`, Hz) where the release takes effect: at the residual PLL's estimate of
 # the incoming Doppler (ramp plus residual) and its rate, which a third-order carrier
 # filter starts from. A residual PLL out of lock (or never stepped) knows no better than
 # the filter, so then the replica's carrier command there and the ramp's rate. The code
 # starts from the replica's code command. Unlike a reset, it restarts the staging, so the
 # scalar loop pulls in again FLL-assisted at the wide bandwidth.
-function _hand_over_to_scalar_loop(scalar_loop, loop_state::VectorLoopState, nco_history, application_sample_index, fs)
+function _hand_over_to_scalar_loop(scalar_loop, loop_state::VectorLoopState, nco_history, application_sample_index, sampling_freq)
     (; carrier_doppler, code_doppler) = get_nco_command(nco_history, application_sample_index)
     ramp, residual_pll = loop_state.ramp, loop_state.residual_pll
     frequency_rate = ramp.doppler_rate
     if residual_pll.lock.locked && _has_span(residual_pll.last_prompt_span)
         # The residual PLL's estimate at the application sample index, after the end of
         # its latest prompt's integration.
-        τ = (application_sample_index - residual_pll.last_prompt_span.end_sample_index) / fs * s
-        carrier_doppler = _doppler_at(ramp, application_sample_index, fs) * Hz + predict_frequency(residual_pll.loop_filter, τ)
+        τ = (application_sample_index - residual_pll.last_prompt_span.end_sample_index) / sampling_freq * s
+        carrier_doppler = _doppler_at(ramp, application_sample_index, sampling_freq) * Hz + predict_frequency(residual_pll.loop_filter, τ)
         frequency_rate += get_frequency_rate(residual_pll.loop_filter)
     end
     scalar_state = loop_state.scalar_state
@@ -373,7 +372,7 @@ end
 # code correction (pushed onto the correction history) and the carrier `ramp`. A
 # satellite just added starts its residual PLL from the scalar loop's carrier command at
 # `application_sample_index`; a member keeps its residual PLL's estimate of the incoming Doppler.
-# `fs` (Hz) is the integrations' sampling frequency.
+# `sampling_freq` (Hz) is the integrations' sampling frequency.
 function _set_vector_commands(
     loop_state::VectorLoopState,
     code_frequency_correction,
@@ -381,12 +380,12 @@ function _set_vector_commands(
     feedback_delay,
     nco_history,
     application_sample_index,
-    fs,
+    sampling_freq,
 )
     discriminators = loop_state.discriminators
     newest, previous, _ = discriminators.code_frequency_correction_history
     residual_pll = if _has_carrier_ramp(loop_state)
-        _residual_pll_on_new_ramp(loop_state.residual_pll, loop_state.ramp, ramp, fs)
+        _residual_pll_on_new_ramp(loop_state.residual_pll, loop_state.ramp, ramp, sampling_freq)
     else
         scalar_doppler = ustrip(Hz, get_nco_command(nco_history, application_sample_index).carrier_doppler)
         _initialized_residual_pll(loop_state.residual_pll, ramp, scalar_doppler, loop_state.scalar_state.staging)
@@ -537,8 +536,8 @@ end
     fll_discriminator,
     min_tracking_cn0::typeof(1.0dBHz),
 )
-    fs = _sampling_frequency_hz(post_correlation_state)
-    coherent_integration_time = post_correlation_state.last_num_integrated_samples / fs
+    sampling_freq = _sampling_frequency_hz(post_correlation_state)
+    coherent_integration_time = post_correlation_state.last_num_integrated_samples / sampling_freq
     # The gap since the previous integration's end, known once the residual PLL has stepped
     # on its prompt.
     previous_span = loop_state.residual_pll.last_prompt_span
@@ -547,7 +546,7 @@ end
     residual_pll, wiped_prompt = _step_residual_pll(
         loop_state,
         post_correlation_state,
-        _replica_cycles_after(loop_state, num_gap_samples, fs, nco_history) + replica_halves.first,
+        _replica_cycles_after(loop_state, num_gap_samples, sampling_freq, nco_history) + replica_halves.first,
     )
     host_cn0 = estimate_cn0(post_correlation_state.cn0_estimator, coherent_integration_time * s)
     residual_pll = _with_lock_test(
