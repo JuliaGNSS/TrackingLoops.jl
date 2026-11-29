@@ -160,6 +160,22 @@ end
     @test conv.driver_key == TrackingLoops._signal_key(GalileoE1B()) != TrackingLoops._signal_key(GPSL1CA())
 end
 
+@testset "A tracking loop reports its carrier Doppler pull-in range" begin
+    # FLL-assisted: the two-quadrant FLL's 1/(4T), at one code period by default.
+    @test @inferred(calc_carrier_doppler_pull_in_range(ScalarTrackingLoop(), GPSL1CA())) ≈ 250.0Hz
+    @test calc_carrier_doppler_pull_in_range(ScalarTrackingLoop(), GalileoE1B()) ≈ 62.5Hz
+    @test calc_carrier_doppler_pull_in_range(DelayCompensatedTrackingLoop(), GPSL1CA()) ≈ 250.0Hz
+    @test calc_carrier_doppler_pull_in_range(ScalarTrackingLoop(), GPSL1CA(), 2ms) ≈ 125.0Hz
+    # Pure PLL: the wide PLL bandwidth, capped against T below the first null at 1/(2T).
+    pll = ScalarTrackingLoop(ThirdOrderBilinearLF)
+    @test calc_carrier_doppler_pull_in_range(pll, GPSL1CA()) ≈ 50.0Hz
+    @test calc_carrier_doppler_pull_in_range(pll, GPSL1CA(), 20ms) ≈
+          TrackingLoops.MAX_CARRIER_LOOP_BANDWIDTH_TIME_PRODUCT / 20ms
+    @test calc_carrier_doppler_pull_in_range(pll, GPSL1CA(), 20ms) < 1 / (2 * 20ms)
+    # The delay-compensated loop pulls in at its narrow PLL bandwidth.
+    @test calc_carrier_doppler_pull_in_range(DelayCompensatedTrackingLoop(ThirdOrderBilinearLF), GPSL1CA()) ≈ 18.0Hz
+end
+
 @testset "Without an application sample index the delay-compensated loop is the conventional loop" begin
     # The software receiver's path: one fixed command per chunk and no application sample
     # sample, so the prediction branch is never entered.

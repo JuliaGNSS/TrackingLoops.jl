@@ -123,6 +123,7 @@ export NumAnts,
     get_nav_filter_config,
     get_carrier_loop_stage,
     get_loop_bandwidths,
+    calc_carrier_doppler_pull_in_range,
     get_phase_lock_indicator,
     is_phase_locked,
     AbstractTrackingLoop,
@@ -234,8 +235,8 @@ and keeps the states of satellites with different drivers in one container. The 
 (fallback `nothing`, for a loop without decoders) and
 [`calc_carrier_phase_correction`](@ref TrackingLoops.calc_carrier_phase_correction)
 (fallback `0.0`, for a loop that steers its replica onto the carrier).
-[`get_carrier_loop_stage`](@ref), [`is_phase_locked`](@ref) and
-[`get_phase_lock_indicator`](@ref) have no fallback: a custom loop implements them for a
+[`get_carrier_loop_stage`](@ref), [`is_phase_locked`](@ref),
+[`get_phase_lock_indicator`](@ref) and [`calc_carrier_doppler_pull_in_range`](@ref) have no fallback: a custom loop implements them for a
 host that reads them.
 
 Implemented by [`ScalarTrackingLoop`](@ref), [`DelayCompensatedTrackingLoop`](@ref)

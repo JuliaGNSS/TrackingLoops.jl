@@ -493,6 +493,37 @@ _default_loop_bandwidths(::DelayCompensatedTrackingLoop, signal::AbstractGNSSSig
     LoopBandwidths(signal; wide_carrier = default_narrow_carrier_loop_bandwidth(signal))
 
 """
+    calc_carrier_doppler_pull_in_range(tracking_loop, signal, T = get_code_period(signal)) -> Hz
+
+The largest carrier Doppler error `tracking_loop` pulls in from (Kaplan and Hegarty's
+pull-in range) for a satellite driven by `signal`, whose integrations lie `T` apart, by
+default one code period, the integration before bit sync. Acquisition hands a satellite
+over within it, so a host sizes its Doppler search bins from it.
+
+  - An FLL-assisted carrier filter (`is_assisted`) pulls in through the FLL. Before sync
+    [`fll_disc`](@ref TrackingLoops.fll_disc) is two-quadrant, recovering the rotation
+    between two prompts only within ±π/2: `1 / (4T)`, 250 Hz at 1 ms.
+  - A pure PLL has no frequency discriminator and pulls in at about its wide PLL
+    bandwidth `B_n`, capped against `T` as the loop caps it
+    ([`calc_effective_carrier_loop_bandwidth`](@ref TrackingLoops.calc_effective_carrier_loop_bandwidth)),
+    which keeps it below the prompt's first null at `1 / (2T)`: an order of magnitude
+    rather than a bound.
+
+`T` is the time between the prompts' centres, the coherent integration time for
+back-to-back integrations; a host that leaves gaps between them passes the longer
+interval. A [`VectorTrackingLoop`](@ref) hands a satellite over to its scalar loop, whose
+range it reports.
+"""
+function calc_carrier_doppler_pull_in_range(
+    tracking_loop::Union{ScalarTrackingLoop{CA},DelayCompensatedTrackingLoop{CA}},
+    signal::AbstractGNSSSignal,
+    T = get_code_period(signal),
+) where {CA}
+    is_assisted(CA) && return uconvert(Hz, 1 / (4 * T))
+    calc_effective_carrier_loop_bandwidth(get_loop_bandwidths(tracking_loop, signal).wide_carrier, T)
+end
+
+"""
     get_phase_lock_indicator(loop_state) -> Float64
 
 The latest phase-lock indicator of a scalar loop's per-satellite state, or of

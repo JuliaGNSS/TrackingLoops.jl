@@ -134,6 +134,7 @@ DelayCompensatedTrackingLoop
 TrackingLoops.ScalarLoopState
 get_carrier_loop_stage(::ScalarLoopState)
 get_loop_bandwidths(::Union{ScalarTrackingLoop,DelayCompensatedTrackingLoop}, ::AbstractGNSSSignal)
+calc_carrier_doppler_pull_in_range
 TrackingLoops.calc_carrier_phase_correction(::Any, ::Any, ::Any, ::Any)
 init_loop_state(::ScalarTrackingLoop{CA, CO}, ::AbstractGNSSSignal, ::Any, ::Any) where {CA<:AbstractLoopFilter, CO<:AbstractLoopFilter}
 get_navigation_update_index(::AbstractTrackingLoop)
