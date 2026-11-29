@@ -643,6 +643,9 @@ The scalar tracking loop each satellite runs outside vector control (the `scalar
 """
 get_scalar_loop(tracking_loop::VectorTrackingLoop) = tracking_loop.scalar_loop
 
+calc_carrier_doppler_pull_in_range(tracking_loop::VectorTrackingLoop, signal::AbstractGNSSSignal, T = get_code_period(signal)) =
+    calc_carrier_doppler_pull_in_range(get_scalar_loop(tracking_loop), signal, T)
+
 """
     get_navigation_update_interval(tracking_loop::VectorTrackingLoop) -> s
 

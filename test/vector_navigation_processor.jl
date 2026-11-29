@@ -30,6 +30,9 @@ using Geodesy: ENUfromECEF, wgs84
     @test get_navigation_update_interval(configured) == 0.02s
     @test get_min_tracking_cn0(configured) == 35dBHz
     @test get_nav_filter_config(configured) === config
+    # The handover runs on the scalar loop, so its pull-in range is the scalar loop's.
+    @test calc_carrier_doppler_pull_in_range(configured, GPSL1CA()) ===
+          calc_carrier_doppler_pull_in_range(get_scalar_loop(configured), GPSL1CA())
     configured_state = init_loop_state(configured, GPSL1CA(), 100.0Hz, 0.1Hz)
     @test get_loop_bandwidths(configured_state).code == 0.5Hz
     @test get_loop_bandwidths(configured_state) === get_loop_bandwidths(get_scalar_loop(configured), GPSL1CA())
