@@ -773,3 +773,35 @@ end
     @test sweep[20].noise_ref.σ_db > sweep[20].nwpr.σ_db
     @test sweep[40].noise_ref.σ_db < sweep[40].nwpr.σ_db
 end
+
+# `copy` duplicates every buffer and keeps every other field, recursing into a fallback estimator.
+function test_independent_copy(copied, original)
+    @test typeof(copied) == typeof(original)
+    for field in fieldnames(typeof(original))
+        a, b = getfield(copied, field), getfield(original, field)
+        if a isa AbstractVector
+            @test a == b && a !== b
+        elseif a isa AbstractCN0Estimator
+            test_independent_copy(a, b)
+        else
+            @test a === b
+        end
+    end
+end
+
+@testset "A copied C/N₀ estimator has its own buffers, configuration and history" for (estimator, update) in (
+    (NoiseReferencedCN0Estimator(; num_averaged_integrations = 4), e -> update!(e, complex(2.0, 0.0), cn0_context())),
+    (MomentsCN0Estimator(; num_averaged_integrations = 4), e -> update!(e, complex(2.0, 0.5))),
+    (NWPRCN0Estimator(; num_averaged_integrations = 4, num_narrowband_code_periods = 2),
+        e -> update!(e, complex(2.0, 0.5), FREE_RUNNING_CN0_CONTEXT)),
+    (NoCN0Estimator(), e -> update!(e, complex(2.0, 0.5))),
+)
+    estimator = update(update(update(estimator)))
+    copied = @inferred copy(estimator)
+    test_independent_copy(copied, estimator)
+    @test estimate_cn0(copied, CN0_T) == estimate_cn0(estimator, CN0_T)
+    # Updating or resetting the original leaves the copy as it was.
+    expected = estimate_cn0(copied, CN0_T)
+    reset_cn0_estimator!(update(estimator))
+    @test estimate_cn0(copied, CN0_T) == expected
+end

@@ -68,7 +68,10 @@ A host reads these fields directly, and the bit synchronizer's state through
 
 The bit synchronizer's prompt is de-rotated against `driver_carrier_phase_offset`. The
 default (the signal's own) suits the driver; a passenger component (the data half of a
-pilot/data pair) must be given the driver's. Every component owns its buffers.
+pilot/data pair) must be given the driver's. Every component owns its buffers, and
+`copy(state)` gives a state a bit synchronizer and a C/N₀ estimator of its own: a host
+with a template state per signal starts each satellite as
+`reset_post_correlation!(copy(template); prn)`.
 """
 struct PostCorrelationState{
     S<:AbstractGNSSSignal,
@@ -535,4 +538,20 @@ reset_post_correlation!(
     SYNC_UNCHANGED,
     0,
     Int8(0),
+)
+
+"""
+    copy(state::PostCorrelationState) -> PostCorrelationState
+
+`state` on a bit synchronizer and a C/N₀ estimator of its own, so the two evolve
+independently. A host that keeps a template state per signal builds each new satellite's
+from it as `reset_post_correlation!(copy(template); prn)`; resetting the template itself
+would hand every satellite the same buffers. The post-correlation filter is shared: it is
+configuration, and [`update`](@ref) returns a new one rather than changing it. A custom
+[`AbstractCN0Estimator`](@ref) needs a `Base.copy` method.
+"""
+Base.copy(state::PostCorrelationState) = PostCorrelationState(
+    state;
+    bit_synchronizer = copy(state.bit_synchronizer),
+    cn0_estimator = copy(state.cn0_estimator),
 )

@@ -8,7 +8,11 @@ parameter — pass any subtype instance as the `cn0_estimator` keyword of
 [`NoiseReferencedCN0Estimator`](@ref); see [`default_cn0_estimator`](@ref) for which to
 pick when. Custom estimators subtype this and implement `TrackingLoops.update!` and
 [`estimate_cn0`](@ref), plus [`requires_noise_density`](@ref) if they read a
-measured noise floor.
+measured noise floor. One with history also implements
+[`reset_cn0_estimator!`](@ref TrackingLoops.reset_cn0_estimator!), which empties it in
+place, and `Base.copy`, an independent estimator with its own buffers, the same
+configuration and the same history, which a host takes of a template estimator for each
+new satellite. Every estimator TrackingLoops ships has both.
 
 `estimate_cn0` returns the C/N₀ in dB-Hz, and `-Inf` dB-Hz for no estimate (an empty
 window, or no detectable signal), never `NaN`: see [`NoCN0Estimator`](@ref) for why.

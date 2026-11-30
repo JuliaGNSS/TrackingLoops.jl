@@ -193,3 +193,6 @@ end
 
 reset_cn0_estimator!(e::NoiseReferencedCN0Estimator) =
     (fill!(e.buffered_cn0, 0.0); NoiseReferencedCN0Estimator(e.buffered_cn0, 0, 0))
+
+Base.copy(e::NoiseReferencedCN0Estimator) =
+    NoiseReferencedCN0Estimator(copy(e.buffered_cn0), e.newest_index, e.num_buffered)

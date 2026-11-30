@@ -61,3 +61,5 @@ end
 
 reset_cn0_estimator!(e::MomentsCN0Estimator) =
     (fill!(e.prompt_buffer, zero(ComplexF64)); MomentsCN0Estimator(e.prompt_buffer, 0, 0))
+
+Base.copy(e::MomentsCN0Estimator) = MomentsCN0Estimator(copy(e.prompt_buffer), e.newest_index, e.num_buffered)
