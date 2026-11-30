@@ -36,3 +36,5 @@ Always `-Inf dB-Hz`; see [`NoCN0Estimator`](@ref) for why that value and not
 estimate_cn0(::NoCN0Estimator, coherent_integration_time) = -Inf * dBHz
 
 reset_cn0_estimator!(e::NoCN0Estimator) = e
+
+Base.copy(e::NoCN0Estimator) = e

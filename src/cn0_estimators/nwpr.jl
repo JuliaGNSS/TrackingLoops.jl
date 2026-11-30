@@ -431,3 +431,20 @@ function reset_cn0_estimator!(e::NWPRCN0Estimator)
         ratios_are_bit_aligned = false,
     )
 end
+
+Base.copy(e::NWPRCN0Estimator) = NWPRCN0Estimator(
+    e.num_averaged_integrations,
+    e.num_narrowband_code_periods,
+    e.num_presync_narrowband_code_periods,
+    copy(e.buffered_narrowband_powers),
+    copy(e.buffered_wideband_powers),
+    e.newest_index,
+    e.num_buffered,
+    e.num_integrations_per_ratio,
+    e.ratios_are_bit_aligned,
+    e.narrowband_sum,
+    e.wideband_power,
+    e.num_accumulated_integrations,
+    e.num_accumulated_code_periods,
+    copy(e.fallback),
+)

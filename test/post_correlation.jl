@@ -332,3 +332,42 @@ end
     @test get_soft_bits(state) === state.bit_synchronizer.soft_bits
     @test integration_processing_allocations(state, signal, output) == 0
 end
+
+@testset "A copied state owns its bit synchronizer and C/N₀ estimator" begin
+    signal = GPSL1CA()
+    fs = 4e6Hz
+    template = PostCorrelationState(signal, 7)
+    for k = 1:200
+        p = 2000.0 * (isodd(div(k - 1, 20)) ? -1.0 : 1.0)
+        output = CorrelatorBankOutput(EarlyPromptLateCorrelatorBank(SVector{3,ComplexF64}(0.5p, p, 0.5p), 0.5), 4000, 4000k)
+        template = process_correlator_bank_output!(template, output, fs, 1e-6 / Hz, true)
+    end
+    @test is_bit_or_secondary_code_synced(template) && !isempty(get_soft_bits(template))
+    copied = @inferred copy(template)
+    for field in fieldnames(PostCorrelationState)
+        field in (:bit_synchronizer, :cn0_estimator) && continue
+        @test getfield(copied, field) === getfield(template, field)
+    end
+    for (a, b) in ((copied.bit_synchronizer.soft_bits, template.bit_synchronizer.soft_bits),
+        (copied.cn0_estimator.buffered_cn0, template.cn0_estimator.buffered_cn0))
+        @test a == b && a !== b
+    end
+    for field in fieldnames(TrackingLoops.SyncHypothesisAccumulators)
+        a = getfield(copied.bit_synchronizer.hypothesis_accumulators, field)
+        b = getfield(template.bit_synchronizer.hypothesis_accumulators, field)
+        @test a == b && a !== b
+    end
+    @test is_bit_or_secondary_code_synced(copied) && estimate_cn0(copied) == estimate_cn0(template)
+    # Satellites started from a template as a host starts them do not share history.
+    first_satellite = reset_post_correlation!(copy(template); prn = 8)
+    second_satellite = reset_post_correlation!(copy(template); prn = 9)
+    for k = 1:200
+        p = 2000.0 * (isodd(div(k - 1, 20)) ? -1.0 : 1.0)
+        output = CorrelatorBankOutput(EarlyPromptLateCorrelatorBank(SVector{3,ComplexF64}(0.5p, p, 0.5p), 0.5), 4000, 4000k)
+        first_satellite = process_correlator_bank_output!(first_satellite, output, fs, 1e-6 / Hz, true)
+    end
+    @test is_bit_or_secondary_code_synced(first_satellite) && !isempty(get_soft_bits(first_satellite))
+    @test !is_bit_or_secondary_code_synced(second_satellite) && isempty(get_soft_bits(second_satellite))
+    @test estimate_cn0(second_satellite) == -Inf * dBHz
+    @test get_soft_bits(template) == get_soft_bits(copied)
+end

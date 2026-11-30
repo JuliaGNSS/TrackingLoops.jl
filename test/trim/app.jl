@@ -7,7 +7,7 @@
 # nothing else.
 using TrackingLoops, GNSSSignals, StaticArrays, Unitful, LinearAlgebra
 using TrackingLoops: default_cn0_estimator
-using Unitful: Hz, s, ms
+using Unitful: Hz, dBHz, s, ms
 
 include(joinpath(@__DIR__, "..", "post_correlation_helpers.jl"))
 include(joinpath(@__DIR__, "..", "vector_simulation.jl"))
@@ -62,6 +62,33 @@ function report_noise(io)
     println(io)
 end
 
+# Satellites started from a template state as Tracking.jl starts them, one copy each, for
+# every C/N₀ estimator: each copy syncs and estimates on its own buffers.
+function report_copies(io)
+    signal = GPSL1CA()
+    for cn0_estimator in (NoiseReferencedCN0Estimator(), MomentsCN0Estimator(), NoCN0Estimator())
+        report_copies(io, PostCorrelationState(signal, 1; cn0_estimator))
+    end
+    report_copies(io, PostCorrelationState(signal, 1; cn0_estimator = NWPRCN0Estimator()))
+end
+
+function report_copies(io, template)
+    for prn in (5, 6)
+        state = reset_post_correlation!(copy(template); prn)
+        for k = 1:(100 * prn)
+            p = 2000.0 * (isodd(div(k - 1, 20)) ? -1.0 : 1.0)
+            correlator_bank = EarlyPromptLateCorrelatorBank(SVector{3,ComplexF64}(0.5p, p, 0.5p), 0.5)
+            state = process_correlator_bank_output!(state, CorrelatorBankOutput(correlator_bank, 4000, 4000k), 4e6Hz, 1e-6 / Hz, true)
+        end
+        print(io, "copy ", prn)
+        print(io, " ", length(get_soft_bits(state)))
+        print(io, " ", ustrip(uconvert(dBHz, estimate_cn0(state))))
+        println(io)
+    end
+    print(io, "template ", length(get_soft_bits(template)))
+    println(io)
+end
+
 function (@main)(args::Vector{String})::Cint
     io = Core.stdout
     rx = PipelineReceiver(Val(false))
@@ -80,5 +107,6 @@ function (@main)(args::Vector{String})::Cint
         end
     end
     report_noise(io)
+    report_copies(io)
     return 0
 end

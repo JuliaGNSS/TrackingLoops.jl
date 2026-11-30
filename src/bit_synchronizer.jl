@@ -109,6 +109,13 @@ end
 
 SyncHypothesisAccumulators() = SyncHypothesisAccumulators(ComplexF64[], Float64[], Float64[], Int8[])
 
+Base.copy(accumulators::SyncHypothesisAccumulators) = SyncHypothesisAccumulators(
+    copy(accumulators.open_bin_sum),
+    copy(accumulators.mean_bin_energy),
+    copy(accumulators.bin_energy_sum_of_squared_deviations),
+    copy(accumulators.last_bin_polarity),
+)
+
 # Are the accumulators seeded for a `code_periods_per_bit`-phase search yet?
 @inline _is_seeded(accumulators::SyncHypothesisAccumulators, code_periods_per_bit::Int) =
     length(accumulators.mean_bin_energy) == code_periods_per_bit
@@ -552,6 +559,19 @@ function BitSynchronizer(
         isnothing(hypothesis_accumulators) ? bit_synchronizer.hypothesis_accumulators : hypothesis_accumulators,
     )
 end
+
+# The same bit synchronizer on soft bits and hypothesis accumulators of its own.
+Base.copy(bit_synchronizer::BitSynchronizer{B}) where {B<:Unsigned} = BitSynchronizer{B}(
+    bit_synchronizer.prompt_sign_history,
+    bit_synchronizer.num_prompt_signs,
+    bit_synchronizer.bit_or_secondary_code_synced,
+    bit_synchronizer.secondary_code_phase,
+    bit_synchronizer.bit_polarity,
+    bit_synchronizer.bit_prompt_sum,
+    bit_synchronizer.num_code_periods_into_bit,
+    copy(bit_synchronizer.soft_bits),
+    copy(bit_synchronizer.hypothesis_accumulators),
+)
 
 @inline length(bit_synchronizer::BitSynchronizer) = Base.length(bit_synchronizer.soft_bits)
 """

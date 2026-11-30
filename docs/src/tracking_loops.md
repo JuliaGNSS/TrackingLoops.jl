@@ -77,8 +77,9 @@ the same calls:
 
   - **Start tracking** (the acquisition handover: a satellite acquired, or a channel
     given a new satellite or PRN): a fresh
-    [`PostCorrelationState`](@ref) per signal, or [`reset_post_correlation!`](@ref) on
-    the old one to reuse its buffers, and a fresh [`init_loop_state`](@ref) at the
+    [`PostCorrelationState`](@ref) per signal, [`reset_post_correlation!`](@ref) on
+    the old one to reuse its buffers, or `reset_post_correlation!(copy(template); prn)`
+    from a template state, and a fresh [`init_loop_state`](@ref) at the
     acquisition Dopplers; a hardware channel also [`reset_timeline!`](@ref)s its NCO
     timeline to the commanded Dopplers.
   - **Every coherent integration**: [`process_correlator_bank_output!`](@ref), then
