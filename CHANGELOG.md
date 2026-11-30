@@ -1,5 +1,520 @@
 # Changelog
 
+# [7.0.0](https://github.com/JuliaGNSS/TrackingLoops.jl/compare/v6.1.0...v7.0.0) (2026-11-30)
+
+
+* feat(loop)!: assist the scalar loop with an FLL by default ([da03efa](https://github.com/JuliaGNSS/TrackingLoops.jl/commit/da03efa2adabaf7deaf9dfef55facd931e95fbe4))
+* feat(loop)!: let the delay-compensated loop take its carrier filter ([f9e18a6](https://github.com/JuliaGNSS/TrackingLoops.jl/commit/f9e18a662e0c9a7eb5f3546fd6142b5c09fc7d3d))
+* feat(loop)!: state what a custom tracking loop implements and fall back to no carrier phase correction ([1102afa](https://github.com/JuliaGNSS/TrackingLoops.jl/commit/1102afaae8e666f19d39c0535339b3c50d7ebdc4))
+* feat(noise)!: draw noise probes and export only the names a caller writes ([b4cc738](https://github.com/JuliaGNSS/TrackingLoops.jl/commit/b4cc738c95d8a307e3de64a024ec2205264a2329))
+* feat(vector)!: keep a satellite's latest release reported with its update index ([e207def](https://github.com/JuliaGNSS/TrackingLoops.jl/commit/e207def83317aab8c83128992b455747d73545dc))
+* feat(vector)!: report satellites as immutable snapshots and lend the decoder separately ([b5b3a78](https://github.com/JuliaGNSS/TrackingLoops.jl/commit/b5b3a78b3dec900c15ed7c56ff1cfa33b8cac082))
+* fix(loop)!: build on TrackingLoopFilters 2 ([b4976a9](https://github.com/JuliaGNSS/TrackingLoops.jl/commit/b4976a974fbd2df7135ba1afd587118ed9ae7119))
+* fix(loop)!: measure the FLL discriminator over the time between prompt centres ([c57a897](https://github.com/JuliaGNSS/TrackingLoops.jl/commit/c57a897fe2cfecef4746f16da9658971daae59b0))
+* fix(vector)!: decide the bias layout and its DOP as calc_pvt does ([f6e1169](https://github.com/JuliaGNSS/TrackingLoops.jl/commit/f6e1169f58080213a4a163ffd9f495407b5fbd9e))
+* refactor!: call a symbol a bit and count its code periods with GNSSSignals ([2af7afc](https://github.com/JuliaGNSS/TrackingLoops.jl/commit/2af7afcc6303f0d394494145bd3bed4dcb8c5e02))
+* refactor!: drop the functions only the tests use ([650fc11](https://github.com/JuliaGNSS/TrackingLoops.jl/commit/650fc1125e4e637f9865f7153e11fd45aa62b31e))
+* refactor!: drop unused imports, arguments, locals and duplicate methods ([e6e7b38](https://github.com/JuliaGNSS/TrackingLoops.jl/commit/e6e7b383bc0dcb8f8a47e10f0a91ffc75a1740db))
+* refactor!: keep an integration's place on the grid in integers ([fc535df](https://github.com/JuliaGNSS/TrackingLoops.jl/commit/fc535df1cf05098ba00fcafc425dca7715035b0e))
+* refactor(api)!: name the bit synchronizer, the post-correlation processing and code periods ([48b5034](https://github.com/JuliaGNSS/TrackingLoops.jl/commit/48b503464e1b23272a526ed71fbb882b2b0177de))
+* refactor(api)!: name the C/N0 and noise-density estimators and their windows ([88745b1](https://github.com/JuliaGNSS/TrackingLoops.jl/commit/88745b134b7dea3b41d6dfe234e60c638e9b333a))
+* refactor(api)!: name the correlator bank and its correlator outputs ([1b7a055](https://github.com/JuliaGNSS/TrackingLoops.jl/commit/1b7a05571ab7da6b4fc6321292d9c0c8e3bba14e))
+* refactor(api)!: name the navigation processor, its updates and its measurements ([6ca25bc](https://github.com/JuliaGNSS/TrackingLoops.jl/commit/6ca25bc5f09bb6b6358766f3fb59ada8af001aa6))
+* refactor(api)!: name the tracking loops, their loop states and loop bandwidths ([dd4fbf9](https://github.com/JuliaGNSS/TrackingLoops.jl/commit/dd4fbf9fee7a8f479e01d4235200095a3fcd9cec))
+* refactor(cn0_estimators)!: drop the C/N₀ update context's bit synchronizer ([96c3f21](https://github.com/JuliaGNSS/TrackingLoops.jl/commit/96c3f21bcc53b66f5b3f048d61ab20c8ad9540eb))
+* refactor(cn0_estimators)!: drop the noise-referenced estimator's redundant window length ([ee04b5b](https://github.com/JuliaGNSS/TrackingLoops.jl/commit/ee04b5b8999980aba65493320bc549ef705660d2))
+* refactor(estimators)!: expose mutation and unify estimation windows ([64311e5](https://github.com/JuliaGNSS/TrackingLoops.jl/commit/64311e59d8b2c2034e2527f7f29709feeb34c418))
+* refactor(loop)!: re-initialise a scalar loop state with one method ([d967f82](https://github.com/JuliaGNSS/TrackingLoops.jl/commit/d967f82e336220fa2cae43032d82fd462bdfcc97))
+* refactor(loop)!: remove calculate_code_frequency_update ([4891323](https://github.com/JuliaGNSS/TrackingLoops.jl/commit/489132309c9aa39a1b00fb41a20e740a67f77b57))
+* refactor(loop)!: share the scalar loop state and step on the post-correlation state ([e977fc7](https://github.com/JuliaGNSS/TrackingLoops.jl/commit/e977fc71c42d93d680c1cf2c3df736535b3ca970))
+* refactor(nco)!: model physical commands in Hz and confirm their application ([507c095](https://github.com/JuliaGNSS/TrackingLoops.jl/commit/507c09579c8afb8c539f9b9e308ef4e1e1b86355))
+* refactor(noise)!: require a noise-density estimator's fill and read methods ([52ce4f9](https://github.com/JuliaGNSS/TrackingLoops.jl/commit/52ce4f9d71cfc94fccb784755dc69395dff9e260))
+* refactor(signals)!: derive sync detection, the default correlator bank and the prompt-sign history from GNSSSignals ([5f3ed44](https://github.com/JuliaGNSS/TrackingLoops.jl/commit/5f3ed44d1911e93bf4b5de6b844b76f2783d8f94))
+* refactor(sync)!: name the bit synchronizer's state and update after code periods ([d4e8112](https://github.com/JuliaGNSS/TrackingLoops.jl/commit/d4e8112d555192240bb9ea2d62eae41f95d43da4))
+* refactor(vector)!: always run the navigation filter ([474dc4f](https://github.com/JuliaGNSS/TrackingLoops.jl/commit/474dc4f8d16e6c7943d201ed9c0cf88c60a6d66f))
+* refactor(vector)!: bound the vector loop's scalar loop by type ([67ae056](https://github.com/JuliaGNSS/TrackingLoops.jl/commit/67ae056ad6c0cf1a20009cc2cec493181e6ef2e9))
+* refactor(vector)!: carry units on the carrier ramp, the residual PLL's correction and C/N₀ ([c124ab1](https://github.com/JuliaGNSS/TrackingLoops.jl/commit/c124ab151320ac6e0bef53399bbb69c81a0a80cc))
+* refactor(vector)!: drop the satellite report's tracked flag and document the readiness chain ([5f27529](https://github.com/JuliaGNSS/TrackingLoops.jl/commit/5f27529b376f8790ab95a65ef809e7f1181ba217))
+* refactor(vector)!: index the measurement epochs and name the navigation processor's fields ([c2b180f](https://github.com/JuliaGNSS/TrackingLoops.jl/commit/c2b180fbddac305b3f80483d287eeb7c473ffeff))
+
+
+### Bug Fixes
+
+* **cn0_estimators:** clamp the moments estimator's signal power at zero ([2943f37](https://github.com/JuliaGNSS/TrackingLoops.jl/commit/2943f375716b665a0e54ffd7a3a393e93dfc8e53)), closes [JuliaGNSS/Tracking.jl#217](https://github.com/JuliaGNSS/Tracking.jl/issues/217)
+* **cn0_estimators:** report -Inf dB-Hz from an empty moments estimator or powerless prompts ([5da0caf](https://github.com/JuliaGNSS/TrackingLoops.jl/commit/5da0caf3a7c143b1428a816abcfb2011f0677d3e))
+* **noise:** probe only the PRNs a signal has codes for ([455d018](https://github.com/JuliaGNSS/TrackingLoops.jl/commit/455d0181def4e9d8c913ae7153aecac6122b7252))
+
+
+### Features
+
+* **api:** let a host read a vector loop's configuration, the loop bandwidths and a signal's sync position ([3e33824](https://github.com/JuliaGNSS/TrackingLoops.jl/commit/3e33824d65dbe515bb198173faf28310038f9355))
+* **cn0_estimators:** estimate C/N₀ from a post-correlation state ([1245859](https://github.com/JuliaGNSS/TrackingLoops.jl/commit/1245859106d006aad31b78bd52fb3334032997db))
+* **loop:** report a tracking loop's carrier Doppler pull-in range ([74fea07](https://github.com/JuliaGNSS/TrackingLoops.jl/commit/74fea079e101e9f141eaef3731b7fc228c47ce3e))
+* **post-correlation:** copy a post-correlation state and every C/N₀ estimator onto buffers of their own ([178b221](https://github.com/JuliaGNSS/TrackingLoops.jl/commit/178b221d2d792bb29e6129e51b297de68795b949))
+* **post-correlation:** read the latest integration's coherent integration time ([735aefc](https://github.com/JuliaGNSS/TrackingLoops.jl/commit/735aefc909d7c17ec708dc20d1844f4baec25bb2))
+* **post-correlation:** set the driver's carrier-phase offset on a copy or a reset ([69b58fb](https://github.com/JuliaGNSS/TrackingLoops.jl/commit/69b58fb9a75d0f70adee765a2104840ca67c58e6))
+
+
+### BREAKING CHANGES
+
+* SatelliteReport's release_reason no longer reverts to
+VT_NOT_RELEASED at the next navigation update: it holds the satellite's
+latest release until another satellite takes the slot, and the report's
+new release_update_index field is the update that made it (0 before any).
+A host that acts on every report whose release_reason is set acts only
+when release_update_index is past the get_navigation_update_index it last
+read.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+* DelayCompensatedTrackingLoop has the type parameters {CA,CO}
+instead of {CO}; code naming DelayCompensatedTrackingLoop{CO} names
+DelayCompensatedTrackingLoop{CA,CO}. Constructor calls are unchanged.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+* ScalarTrackingLoop() starts in the FLL-assisted stage instead
+of the wide PLL. Pass ThirdOrderBilinearLF (from TrackingLoopFilters) as the
+first argument to keep the unassisted loop.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+* TrackingLoops requires TrackingLoopFilters 2, and the loop states' filter types change with it. The third-order filters have a third field and type parameter, Δt, so code that names a ScalarLoopState's filter types or builds a filter positionally must follow TrackingLoopFilters 2. The third-order carrier loops and the residual PLL now realise the configured B_n, which makes them about 6 % wider than before (ω₀ = B_n/0.7845 instead of 1.2·B_n), and every filter's output changes with the new order of output and propagation. To keep a previous loop's natural frequency, configure about 6 % less bandwidth, e.g. 80 Hz for 85 Hz. The loops also tolerate about one integration less feedback delay at a given B_n T: the delay-compensated loop holds through 4 integrations at B_n T ≈ 0.09, not 5. A hardware host at that margin should narrow its carrier bandwidths, e.g. to 7 Hz at 10 ms integrations.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+* a custom AbstractNoiseDensityEstimator must implement
+append_noise_observation!(estimator, ::NoiseObservation) and
+get_noise_density(estimator) (a zero of noise_density_type while empty).
+NoiseUpdateContext(signal, chunk_index, downconvert_and_correlate) is
+NoiseUpdateContext(signal, downconvert_and_correlate). NoiseObservation{D,T}
+is NoiseObservation{D} with a duration in typeof(1.0s), and
+CorrelatorNoiseDensityEstimator{D,T,R} is CorrelatorNoiseDensityEstimator{D,R}.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+* CN0UpdateContext has no bit_synchronizer field and its type
+parameters are {S,N,T} instead of {S,B,N,T}: drop the second parameter from
+methods that dispatch on it, e.g.
+CN0UpdateContext{<:AbstractGNSSSignal,Nothing} for a missing noise density.
+The bit-synchronizer form CN0UpdateContext(signal, bit_synchronizer,
+num_code_periods, ...) reads the bit position off the bit synchronizer and
+keeps only that.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+* prompt_sign_history_type(GPSL5I()) is UInt16, and
+prompt_sign_history_type of GalileoE5bI() and BeiDouB2aI() is UInt8, so the
+BitSynchronizer and PostCorrelationState types of these signals change
+their type parameter. Build them with prompt_sign_history_type(signal)
+rather than a hard-coded width.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+* VectorLoopState's replica tail (6.1.0's
+previous_replica_half, now last_replica_tail) holds the replica's carrier
+cycles only, not (cycles, duration).
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+* NoiseReferencedCN0Estimator has no num_records field;
+num_averaged_integrations names only the constructor keyword. Read
+length(estimator.buffered_cn0) for the window length. Its positional
+constructor takes (buffered_cn0, newest_index, num_buffered).
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+* VectorTrackingLoop's scalar_loop must be a
+ScalarTrackingLoop or a DelayCompensatedTrackingLoop; any other loop is a
+TypeError rather than an ArgumentError. A ScalarTrackingLoop without an
+FLL-assisted carrier filter is accepted and pulls a released satellite in
+through its wide PLL.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+* a custom tracking loop must implement
+reinit_loop_state(tracking_loop, state, carrier_doppler, code_doppler); hosts
+call it directly instead of falling back to init_loop_state.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+* reinit_loop_state(tracking_loop, ::ScalarLoopState, …) is
+defined only for ScalarTrackingLoop and DelayCompensatedTrackingLoop. A custom
+tracking loop that relied on it for a ScalarLoopState implements its own
+reinit_loop_state.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+* pll_disc and fll_disc no longer take the signal.
+TrackingLoops.pll_disc(signal, correlator; polarity) is
+TrackingLoops.pll_disc(correlator_bank; polarity), and
+TrackingLoops.fll_disc(signal, correlator, previous_prompt,
+integration_time; polarity) is TrackingLoops.fll_disc(correlator_bank,
+previous_prompt, prompt_interval; polarity), whose result is 0.0Hz without a
+previous prompt.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+* TrackingLoops.fll_disc takes the prompt_interval, the time
+between the two prompts' centres, where it took the coherent integration
+time; the two agree only for back-to-back integrations. A host that calls
+fll_disc directly passes the time between the prompts' centres.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+* SatelliteReport's cn0_dbhz::Float64 is cn0, a Unitful dB-Hz
+value: read ustrip(report.cn0) for the number in dB-Hz. The internal
+CarrierDopplerRamp, ResidualPLL and SatelliteSnapshot fields and the
+navigation processor's min_tracking_cn0 carry units too; a host that reads them
+qualified strips them with ustrip.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+* SatelliteReport's tracked field is removed. A satellite
+dropped for lack of integrations keeps its report, as of its last snapshot,
+until its slot is reused. Only a vector member is released, with
+release_reason VT_INELIGIBLE, and only at the update that drops it; a
+satellite never in the vector loop keeps VT_NOT_RELEASED. A host that needs
+to know whether it still steps a satellite keeps that itself, or compares
+the report's snapshot_time with the current epoch.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+* VectorTrackingLoop no longer accepts nav_filter_config = nothing,
+and the navigation processor's enabled field is gone. For a receiver that
+tracks without a navigation filter, step ScalarTrackingLoop (or
+DelayCompensatedTrackingLoop) per satellite and solve the PVT with
+PositionVelocityTime's calc_pvt.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+* process_correlator_bank_output!(state, signal, prn, output,
+fs, noise_density, noise_density_ready[, driver_carrier_phase_offset];
+secondary_code_wiped) -> (state, prompt, filtered_correlator_bank,
+num_code_periods, overshoot) is process_correlator_bank_output!(state,
+correlator_bank_output, fs, noise_density, noise_density_ready; secondary_code_wiped,
+command_issue_sample_index, sample_index_offset) -> state: write `state =
+process_correlator_bank_output!(state, …)`, read get_prompt(
+state.last_filtered_correlator_bank) for the prompt and
+state.last_num_code_periods for the code periods, and test
+state.last_sync_event == TrackingLoops.SYNC_LOST for the overshoot.
+LoopRecord is removed: step_loop!(tracking_loop, loop_state,
+post_correlation_state, nco_history, application_sample_index) takes the
+state in place of the record. Its fields filtered_correlator,
+previous_prompt, integrated_samples, sample_index, fold_end,
+integrated_code_blocks, code_phase, sync_change and carrier_phase_polarity
+are the state's last_filtered_correlator_bank, previous_filtered_prompt,
+last_num_integrated_samples, last_end_sample_index,
+last_command_issue_sample_index, last_num_code_periods, last_code_phase,
+last_sync_event and last_carrier_phase_polarity; the constructor keywords
+fold_end and sample_offset are process_correlator_bank_output!'s
+command_issue_sample_index and sample_index_offset; sampling_frequency (in
+Hz, typeof(1.0Hz)), prn, signal and cn0_estimator keep their names;
+bit_synced is is_bit_or_secondary_code_synced(state), blocks_into_symbol is
+the bit synchronizer's num_code_periods_into_bit and bit_polarity is the bit
+synchronizer's, and the new soft bits are the end
+of get_soft_bits(state). PostCorrelationState(signal;
+num_prompts_for_cn0_estimation, cn0_estimator, post_corr_filter) is
+PostCorrelationState(signal, prn; driver_carrier_phase_offset =
+get_carrier_phase_offset(signal), correlator_bank =
+get_default_correlator_bank(signal), cn0_estimator, post_corr_filter): give
+a passenger (the data half of a pilot/data pair) the driver's offset there,
+pass the correlator bank type the host processes, and pass cn0_estimator =
+default_cn0_estimator(signal, n) for num_prompts_for_cn0_estimation = n
+(the default, 100, needs nothing).
+PostCorrelationState gains the type parameters S, first, and C, second, and
+the fields signal, prn, driver_carrier_phase_offset, sampling_frequency and
+the latest integration's; last_filtered_prompt is removed (read
+get_prompt(state.last_filtered_correlator_bank)) and last_previous_prompt is
+previous_filtered_prompt. A host that built an integration without
+processing sets it with the keyword copy constructor
+PostCorrelationState(state; sampling_frequency,
+last_filtered_correlator_bank, …). A channel given another satellite of the
+same signal calls reset_post_correlation!(state; prn).
+ConventionalAssistedPLLAndDLL() is
+ScalarTrackingLoop(ThirdOrderAssistedBilinearLF) with the same keywords.
+SatNCOReferencedPLLAndDLL is removed: DelayCompensatedTrackingLoop's state is
+a ScalarLoopState. The ScalarLoopState field driver is driver_key, and
+ScalarLoopState has no keyword constructor and no field defaults: build it
+with init_loop_state and change it with the keyword copy constructor
+ScalarLoopState(loop_state; ...).
+ScalarTrackingLoop keeps its bandwidth keywords, but its
+wide_carrier_loop_bandwidth, narrow_carrier_loop_bandwidth,
+fll_assist_loop_bandwidth and code_loop_bandwidth fields are
+one bandwidths field. NO_LANDING_SAMPLE is removed: pass nothing as
+step_loop!'s application sample. VectorTrackingLoop's keyword and field
+inner are scalar_loop, now ScalarTrackingLoop(ThirdOrderAssistedBilinearLF)
+by default, and the VectorLoopState field and keyword inner is scalar_state.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Co-authored-by: Codex <codex@openai.com>
+* SatelliteReport is immutable and not parametric. Its
+decoder field is gone: borrow the decoder with get_decoder(tracking_loop,
+signal, prn), which returns nothing for a scalar loop or an unknown
+satellite. Its epoch field is snapshot_time, which reads NaN s instead of
+nothing before the first snapshot: test it with isnan. A report keeps its values after
+later integrations and calls, so a host no longer copies it.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Co-authored-by: Codex <codex@openai.com>
+* the VectorTrackingStatus field running is
+vector_tracking_active, and so is the navigation processor's (NavigationProcessor)
+field. The VectorTrackingLoop field navigation is navigation_processor. Internal
+vector-tracking fields that tests or hosts may read are renamed:
+NavigationProcessor's pending_epoch and a slot's snapshot_epoch,
+first_epoch, driver_epoch, decoding_epoch and half_epoch are *_epoch_index;
+ResidualPLL's prompt_center (s) is last_prompt_span, an IntegrationSpan of
+the prompt's end sample index and sample count, and its prompt_phase is
+predicted_prompt_phase; CarrierDopplerRamp's time and rate are
+reference_time and doppler_rate; VectorTrackingObservation's time is
+transmit_time.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Co-authored-by: Codex <codex@openai.com>
+* the BitSynchronizer fields found and polarity are
+bit_or_secondary_code_synced and bit_polarity. TrackingLoops.buffer is
+TrackingLoops.update_bit_sync!. TrackingLoops.reset(::BitSynchronizer) is
+drain_soft_bits!, which also takes a PostCorrelationState and only empties
+the soft bits; the sync is kept, as before.
+TrackingLoops.apply(f, correlator_bank) is
+TrackingLoops.map_correlator_outputs(f, correlator_bank).
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Co-authored-by: Codex <codex@openai.com>
+* Implement and call update! for C/N0 estimators, and
+TrackingLoops.reset_cn0_estimator! (qualified API) for estimator resets.
+Post-correlation filters, which are not changed in place, keep update.
+Configure moments estimators with num_averaged_integrations and migrate
+custom estimator storage to the documented observation-window fields
+(newest_index, num_buffered). update!(::NWPRCN0Estimator, prompt) without an
+update context is removed: pass a CN0UpdateContext.
+
+Co-authored-by: Codex <codex@openai.com>
+* these names are renamed, written as `old` is `new`; update
+every use, including qualified TrackingLoops.name. `NavigationFilterConfig` is
+`NavFilterConfig`. `navigation_solution` is `get_navigation_solution`,
+`navigation_status` is `get_navigation_status`, `navigation_cycle` is
+`get_navigation_update_index`, `navigation_epoch` is
+`get_navigation_elapsed_time`, `satellite_report` is `get_satellite_report`
+and `vector_loop_members` is `get_vector_tracking_members`.
+`VTReleaseReason` is `VectorTrackingReleaseReason`, and `NavigationStatus` is
+`VectorTrackingStatus`. The `VectorTrackingLoop` keywords `vt_update_interval`,
+`lock_cn0_threshold` and `max_satellites_per_signal` are
+`navigation_update_interval`, `min_tracking_cn0` and
+`satellite_capacity_per_signal`, and `filter_config` is `nav_filter_config`. The `SatelliteReport` fields `bit_synced`,
+`in_lock`, `pvt_ready` and `in_vector_loop` are `bit_or_secondary_code_synced`,
+`measurement_ready`, `positioning_ready` and `vector_controlled`. The
+`VectorTrackingStatus` fields `clock_std`, `time_with_insufficient_meas` and
+`num_members` are `clock_bias_std`, `measurement_deficit_duration` and
+`num_vector_tracking_members`, which counts members, one per satellite and
+ranging signal, not satellites; `NavFilterConfig`'s `insufficient_meas_timeout`
+is `measurement_deficit_timeout`. The `VectorLoopState` fields and keywords
+`in_vector_loop`, `code_freq_update`, `registration`, `cycle_id` and
+`previous_replica_half` are `vector_controlled`, `code_frequency_correction`,
+`slot_generation`, `applied_update_index` and `last_replica_tail`; its
+`code_freq_update_history` and `code_update_landing_lead` are its
+discriminators' `code_frequency_correction_history` and `feedback_delay`.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Co-authored-by: Codex <codex@openai.com>
+* these names are renamed, written as `old` is `new`; update
+every use, including qualified TrackingLoops.name. `NoiseRefCN0Estimator` is
+`NoiseReferencedCN0Estimator`; `AbstractNoiseEstimator`, `CorrelatorNoiseEstimator`
+and `NoiseEstimators` are `AbstractNoiseDensityEstimator`,
+`CorrelatorNoiseDensityEstimator` and `NoiseDensityEstimators`;
+`noise_observation` is `calc_noise_observation`,
+`noise_observation_from_correlator` is `calc_noise_observation_from_correlator_powers`,
+`noise_observation_from_samples` is `calc_noise_observation_from_samples` and
+`noise_window_looks` is `get_num_squared_magnitudes`. The `num_sub_integrations` field of
+`NoiseObservation` is `num_squared_magnitudes`, the
+`CorrelatorNoiseDensityEstimator` keyword and field `tap_code_shift` is
+`early_late_to_prompt_spacing`, and the `downconvert_and_correlator` field of
+`NoiseUpdateContext` is `downconvert_and_correlate`. The
+`bit_code_block_index` field of `CN0UpdateContext` (the integration's offset
+inside the open bit) is `num_code_periods_into_bit`, as the bit synchronizer's
+field it is read from. The `NWPRCN0Estimator`
+keywords and fields `num_records`, `num_records_per_ratio`,
+`num_narrowband_code_blocks` and `num_presync_narrowband_code_blocks` are
+`num_averaged_integrations`, `num_integrations_per_ratio`,
+`num_narrowband_code_periods` and `num_presync_narrowband_code_periods`, and the
+`NoiseReferencedCN0Estimator` keyword
+`num_records` is `num_averaged_integrations`. `update_noise!(estimator,
+measurement, first_sample, last_sample, context)` is `update_noise!(estimator,
+measurement, sample_range, context)`, and so is a host's `despread_noise!` method
+(Tracking.jl's backends); pass `first_sample:last_sample`.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Co-authored-by: Codex <codex@openai.com>
+* these names are renamed, written as `old` is `new`; update
+every use, including qualified TrackingLoops.name. `SignalLoopState` is
+`PostCorrelationState`, `apply_record` is `process_correlator_bank_output!`,
+`reset_signal_state` is `reset_post_correlation!` and `restart_bit_clock` is
+`reset_sync!`. The `overlay_wiped` keyword of `process_correlator_bank_output!`
+is `secondary_code_wiped`. `BitBuffer` is `BitSynchronizer`, and the
+`bit_buffer` field and keyword of `PostCorrelationState` and the `bit_buffer`
+field of `CN0UpdateContext` are `bit_synchronizer`.
+`has_bit_or_secondary_code_been_found` is `is_bit_or_secondary_code_synced`.
+`PhaseAccumulators` is `SyncHypothesisAccumulators`, `get_code_block_buffer_type`
+is `prompt_sign_history_type`, `get_bit_edge_detection_confidence` is
+`get_sync_detection_confidence`, `get_bit_edge_or_secondary_code_tolerance` is
+`get_secondary_code_error_tolerance`, `detect_bit_or_secondary_code_sync` is
+`detect_sync` and `calc_num_code_blocks_for_bit_buffer` is
+`calc_num_code_periods_for_bit_sync`. The `BitSynchronizer` fields
+`code_block_buffer`, `code_block_buffer_length`, `secondary_phase`,
+`prompt_accumulator`, `prompt_accumulator_integrated_code_blocks` and `phase_acc`
+are `prompt_sign_history`, `num_prompt_signs`, `secondary_code_phase`,
+`bit_prompt_sum`, `num_code_periods_into_bit` and `hypothesis_accumulators`.
+`SyncChange` is `SyncEvent`, and the `last_sync_change` field and keyword of
+`PostCorrelationState` are `last_sync_event`. `calc_num_code_blocks_to_integrate`,
+`default_num_code_blocks_to_integrate` and `max_num_code_blocks_to_integrate` are
+`calc_num_code_periods_to_integrate`, `default_num_code_periods_to_integrate` and
+`max_num_code_periods_to_integrate`. `CN0UpdateContext`'s field
+`integration_time` is `coherent_integration_time`, and so are the arguments that
+take it.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Co-authored-by: Codex <codex@openai.com>
+* these names are renamed, written as `old` is `new`; update
+every use, including qualified TrackingLoops.name. `AbstractDopplerEstimator`
+is `AbstractTrackingLoop`, `ConventionalPLLAndDLL` is `ScalarTrackingLoop`,
+`NCOReferencedPLLAndDLL` is `DelayCompensatedTrackingLoop`, `VectorPLLAndDLL` is
+`VectorTrackingLoop`, `SatConventionalPLLAndDLL` is `ScalarLoopState` and
+`SatVectorPLLAndDLL` is `VectorLoopState`.
+`init_estimator_state` is `init_loop_state`,
+`reset_estimator_state` is `reinit_loop_state` and `step_loop` is `step_loop!`.
+The first three positional arguments of `step_loop!` are named `tracking_loop`,
+`loop_state` and `integration` in place of the estimator, state and record;
+their order is unchanged. The `predict_landing` keyword and field of the
+delay-compensated loop is `compensate_delay`. The `init_carrier_doppler` and
+`init_code_doppler` fields and keywords of the scalar loop states are
+`initial_carrier_doppler` and `initial_code_doppler`. `aid_dopplers` is
+`calc_carrier_aided_dopplers`, `carrier_loop_stage` is `get_carrier_loop_stage`,
+`carrier_phase_correction` is `calc_carrier_phase_correction`,
+`phase_lock_indicator` is `get_phase_lock_indicator` and `phase_locked` is
+`is_phase_locked`. Every `*_loop_filter_bandwidth` is `*_loop_bandwidth`: the
+`wide_carrier_`, `narrow_carrier_`, `fll_assist_` and `code_loop_filter_bandwidth`
+keywords and fields of the scalar loops, the vector loop's
+`residual_pll_loop_filter_bandwidth`, `default_wide_carrier_`,
+`default_narrow_carrier_`, `default_fll_assist_`, `default_code_` and
+`default_residual_pll_loop_filter_bandwidth` (now `default_*_loop_bandwidth`),
+and `effective_carrier_loop_filter_bandwidth`,
+`effective_fll_assist_loop_filter_bandwidth` and
+`effective_code_loop_filter_bandwidth`, which are
+`calc_effective_carrier_loop_bandwidth`,
+`calc_effective_fll_assist_loop_bandwidth` and
+`calc_effective_code_loop_bandwidth`. `default_wide_carrier_loop_bandwidth`
+and `calc_effective_carrier_loop_bandwidth` are no longer exported: write
+them as `TrackingLoops.default_wide_carrier_loop_bandwidth` and
+`TrackingLoops.calc_effective_carrier_loop_bandwidth`, or import them.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Co-authored-by: Codex <codex@openai.com>
+* these names are renamed, written as `old` is `new`; update
+every use, including qualified TrackingLoops.name. `AbstractCorrelator`,
+`AbstractEarlyPromptLateCorrelator`, `EarlyPromptLateCorrelator` and
+`VeryEarlyPromptLateCorrelator` are `AbstractCorrelatorBank`,
+`AbstractEarlyPromptLateCorrelatorBank`, `EarlyPromptLateCorrelatorBank` and
+`VeryEarlyPromptLateCorrelatorBank`, whose `accumulators` field and argument is
+`correlator_outputs`; `get_default_correlator` is
+`get_default_correlator_bank`; `CorrelatorOutput` is `CorrelatorBankOutput`,
+whose `correlator` field is `correlator_bank`, whose `integrated_samples`
+field is `num_integrated_samples` and whose `sample_index` field and
+constructor argument is `end_sample_index`; `get_accumulators` is
+`get_correlator_outputs`. `NumAccumulators` is `NumCorrelators`,
+`get_num_accumulators` is `get_num_correlators`, `get_initial_accumulator` is
+`zero_correlator_outputs`, `update_accumulator` is `set_correlator_outputs`,
+the non-mutating setter, `get_correlator_sample_shifts` is
+`calc_correlator_sample_offsets`, `calc_preferred_code_shift_to_sample_shift` is
+`calc_correlator_sample_offset` and `get_early_late_sample_spacing` is
+`calc_early_late_sample_spacing`. The `preferred_early_late_to_prompt_code_shift`
+and `preferred_very_early_late_to_prompt_code_shift` keywords and fields are
+`preferred_early_late_to_prompt_spacing` and
+`preferred_very_early_late_to_prompt_spacing`; the values remain distances from
+the prompt in chips.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Co-authored-by: Codex <codex@openai.com>
+* TrackingLoops.calculate_code_frequency_update is removed.
+Write filter_loop(code_loop_filter, dll_disc(signal, correlator, code_doppler,
+sampling_frequency), integration_time, loop_bandwidth) for the same step.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+* release_reason is removed: read
+satellite_report(estimator, signal, prn).release_reason, where the report is
+nothing for a satellite the estimator does not know (release_reason returned
+VT_NOT_RELEASED). get_noise_density returns a zero of noise_density_type
+instead of nothing for an empty window: read the density with its state,
+`density, status = TrackingLoops.get_noise_density_and_status(estimator)`,
+and test the status instead of isnothing; a custom estimator's
+get_noise_density returns a zero of noise_density_type while its window is
+empty. These are no longer exported; write TrackingLoops.name or
+import them by name: NumAccumulators, AbstractCorrelator,
+AbstractEarlyPromptLateCorrelator, get_very_early, get_very_late,
+get_num_accumulators, get_prompt_index, get_early_late_sample_spacing,
+get_correlator_sample_shifts, update_accumulator, normalize, pll_disc,
+fll_disc, dll_disc, AbstractPostCorrFilter, get_weights, update, BitBuffer,
+PhaseAccumulators, SyncResult, get_code_block_buffer_type,
+detect_bit_or_secondary_code_sync, uses_soft_bit_edge_detection,
+uses_soft_secondary_code_detection, get_bit_edge_detection_confidence,
+get_bit_edge_or_secondary_code_tolerance, AbstractCN0Estimator,
+CN0UpdateContext, requires_noise_density, default_cn0_estimator,
+AbstractNoiseEstimator, NoiseEstimators, NoiseObservation, NoiseDensity,
+noise_observation, noise_observation_from_samples, update_noise!,
+get_noise_density, noise_density_type, noise_window_looks,
+max_num_code_blocks_to_integrate, default_num_code_blocks_to_integrate,
+calc_num_code_blocks_to_integrate, calc_num_code_blocks_for_bit_buffer,
+MAX_CARRIER_LOOP_BANDWIDTH_TIME_PRODUCT,
+MAX_CODE_LOOP_BANDWIDTH_TIME_PRODUCT,
+MAX_FLL_ASSIST_LOOP_BANDWIDTH_TIME_PRODUCT,
+default_narrow_carrier_loop_filter_bandwidth,
+default_fll_assist_loop_filter_bandwidth,
+default_code_loop_filter_bandwidth,
+default_residual_pll_loop_filter_bandwidth,
+effective_fll_assist_loop_filter_bandwidth,
+effective_code_loop_filter_bandwidth, LoopBandwidths, CarrierLoopStage,
+carrier_phase_correction, aid_dopplers,
+calculate_code_frequency_update, SatConventionalPLLAndDLL,
+SatNCOReferencedPLLAndDLL, SatVectorPLLAndDLL, NavigationStatus,
+VTReleaseReason, SatelliteReport, SyncChange, SYNC_UNCHANGED, SYNC_FOUND,
+SYNC_LOST and noise_observation_from_correlator.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+* FixedNCOWord is ConstantNCOCommand, schedule_word! is
+schedule_command!, which returns whether the command was scheduled: on
+false the timeline is full and the host must not write the command to the
+device. promote_words! is advance_timeline!, nco_word_at is get_nco_command
+and mean_nco_word is calc_mean_nco_command, which returns an NCOCommand. The
+loops read the command in force at a sample with get_nco_command, where they
+took the mean over the empty span from that sample to itself.
+reschedule_word!(timeline, from, to) is confirm_command!(timeline,
+predicted, actual), which keeps the commands queued after the new sample;
+cancel a command the device rejected with cancel_command!. scheduled_words,
+word_changes_within and isempty(::NCOTimeline) are removed. NCOCommand,
+ConstantNCOCommand, reset_timeline! and schedule_command! take frequencies
+(e.g. 100.0Hz), and calc_mean_nco_command and get_nco_command return
+commands in Hz: a host that passed or read plain Float64 Hz multiplies by
+Hz or strips with ustrip(Hz, …).
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Co-authored-by: Codex <codex@openai.com>
+* CN0UpdateContext's field and constructor argument
+num_code_blocks_per_bit is gone; read get_code_periods_per_bit(signal). The
+full constructor takes the fields without the count.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+* TrackingLoops requires PositionVelocityTime 8, GNSSDecoder
+6 and GNSSSignals 5, and navigation_solution returns PositionVelocityTime
+8's PVTSolution: among other changes, it has no clock_bias (its epoch is
+time), its satellites are observations of ObservationResiduals, the receiver
+clock drift is clock_drift in m/s in place of the dimensionless
+relative_clock_drift, applied_broadcast_inter_system_biases lists the
+broadcast offsets the update took, and its GDOP is √(PDOP² + TDOP²).
+satellite_report's decoder is a GNSSDecoder 6 state. See those packages'
+release notes for the rest.
+apply_record's driver carrier phase offset is in cycles, as GNSSSignals 5's
+get_carrier_phase_offset gives it.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Co-authored-by: Codex <codex@openai.com>
+* BitBuffer() is BitBuffer{UInt128}(), and the positional
+BitBuffer(code_block_buffer, code_block_buffer_length, found,
+prompt_accumulator, prompt_accumulator_integrated_code_blocks[, soft_bits])
+is the type's full constructor BitBuffer{B}(...). The positional convenience
+CN0UpdateContext(signal, num_code_blocks, num_code_blocks_per_bit,
+bit_code_block_index, bit_buffer) is removed: pass the noise density and the
+integration time as well, or call CN0UpdateContext(signal, bit_buffer,
+num_code_blocks). get_initial_accumulator takes NumAccumulators(M).
+length(estimator) of a CorrelatorNoiseEstimator is
+length(estimator.buffered). estimator_state_type(estimator, signal) is
+removed: write typeof(init_estimator_state(estimator, signal, 0.0Hz,
+0.0Hz)). position_uncertainty(estimator) and clock_uncertainty(estimator)
+are removed: read navigation_status(estimator).position_std and .clock_std.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+
 # [6.1.0](https://github.com/JuliaGNSS/TrackingLoops.jl/compare/v6.0.0...v6.1.0) (2026-10-22)
 
 
