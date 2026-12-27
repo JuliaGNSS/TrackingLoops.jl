@@ -6,6 +6,26 @@ using TrackingLoops: _boc11_envelope, _boc11_envelope_slope, _veml_discriminator
 # A correlator bank whose correlators all sit at the prompt `p`.
 _prompt_correlator_bank(p) = EarlyPromptLateCorrelatorBank(SVector(p / 2, p, p / 2), 0.5)
 
+@testset "No discriminator error from missing correlator energy" begin
+    empty_bank = EarlyPromptLateCorrelatorBank()
+    for polarity in (0, 1, -1)
+        @test @inferred(pll_disc(empty_bank; polarity)) == 0.0
+        @test @inferred(fll_disc(empty_bank, -1.0 + 0.0im, 1ms; polarity)) == 0.0Hz
+    end
+    # A nonzero quadrature prompt still carries phase even when I is zero.
+    @test pll_disc(_prompt_correlator_bank(1.0im)) == 0.25
+
+    # The code discriminator uses only the side taps, independently of the prompt.
+    epl = set_correlator_outputs(empty_bank, SVector{3,ComplexF64}(0, 1, 0))
+    veml = set_correlator_outputs(
+        VeryEarlyPromptLateCorrelatorBank(),
+        SVector{5,ComplexF64}(0, 0, 1, 0, 0),
+    )
+    @test @inferred(dll_disc(GPSL1CA(), epl, 0.0Hz, 20MHz)) == 0.0
+    @test @inferred(dll_disc(GalileoE1B(), veml, 0.0Hz, 20MHz)) == 0.0
+    @test_throws ArgumentError dll_disc(GalileoE1B(), veml, 0.0Hz, 1.023MHz)
+end
+
 @testset "PLL discriminator" begin
     correlator_bank_minus60off = EarlyPromptLateCorrelatorBank(
         SVector(-0.5 + sqrt(3) / 2im, -1 + sqrt(3) * 1im, -0.5 + sqrt(3) / 2im),
