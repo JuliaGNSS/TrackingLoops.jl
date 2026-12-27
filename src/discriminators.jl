@@ -6,6 +6,7 @@ discriminator `(2 - d) / 2 * (E - L) / (E + L)` for early-late spacing `d` in ch
 (`1/2 * (E - L) / (E + L)` at 1 chip). `d` is Kaplan & Hegarty's `D`, the early-to-late
 distance, twice the correlator bank's early-late-to-prompt spacing. Positive when the early correlator outweighs the
 late one: the replica code lags the incoming code, and the code NCO must run faster.
+Returns zero if both early and late correlators are zero.
 
 See: Kaplan & Hegarty, "Understanding GPS: Principles and Applications", 2nd ed.,
 Table 5.5; GNSS-SDR tracking_discriminators.cc.
@@ -23,7 +24,9 @@ function dll_disc(
     distance_between_early_and_late =
         calc_early_late_sample_spacing(correlator_bank, sampling_freq, code_freq) *
         code_phase_delta
-    (2 - distance_between_early_and_late) / 2 * (E - L) / (E + L)
+    envelope = E + L
+    iszero(envelope) && return 0.0
+    (2 - distance_between_early_and_late) / 2 * (E - L) / envelope
 end
 
 # Piecewise-linear sine-BOC(1,1) autocorrelation envelope |R(τ)| (infinite bandwidth,
@@ -60,6 +63,7 @@ evaluated on the piecewise-linear sine-BOC(1,1) envelope at the sample-quantized
 offsets, as GNSS-SDR's `CalculateSlopeAbs` on `SinBocCorrelationFunction` does.
 Against full CBOC/TMBOC a residual gain error remains; the discriminator is linear
 only within the inner correlator offset.
+Returns zero if all four early and late correlators are zero.
 
 Throws an `ArgumentError` if both quantized correlator offsets are one chip or more (slope
 undefined), which a coarse sampling rate can cause for shifts just below one chip.
@@ -100,7 +104,9 @@ function dll_disc(
     E = abs(get_early(correlator_bank))
     L = abs(get_late(correlator_bank))
     VL = abs(get_very_late(correlator_bank))
-    raw = (VE + E - VL - L) / (VE + E + VL + L)
+    envelope = VE + E + VL + L
+    iszero(envelope) && return 0.0
+    raw = (VE + E - VL - L) / envelope
     # A locally flat S-curve cannot be calibrated; functional layouts have slope > 0.
     slope == 0 ? raw : raw / slope
 end
@@ -115,13 +121,14 @@ cycle. With the prompt's sign as `polarity` (±1) it is the four-quadrant
 `atan(Q, I) / 2π` of `polarity * prompt`, range ±1/2 cycle, worth up to 6 dB of
 tracking threshold. A wrong `polarity` reads as half a cycle of error, so pass ±1
 only where the prompt's sign is known: a dataless signal, synced to its secondary
-code.
+code. A zero prompt carries no phase information and returns zero in either mode.
 
 See: Kaplan & Hegarty, "Understanding GPS: Principles and Applications", 2nd ed.,
 Tables 5.2 and 5.3.
 """
 function pll_disc(correlator_bank; polarity::Real = 0)
     p = get_prompt(correlator_bank)
+    iszero(p) && return 0.0
     iszero(polarity) && return atan(imag(p) / real(p)) / 2π
     q = polarity * p
     atan(imag(q), real(q)) / 2π
@@ -143,7 +150,7 @@ $(SIGNATURES)
 Carrier frequency error in `Hz`, whatever unit the time carries, from the rotation
 between the previous and current prompt over `prompt_interval`, the time between the two
 prompts' centres (the coherent integration time for back-to-back integrations); zero
-without a previous prompt. With `polarity = 0` (default) the two-quadrant
+if either prompt is zero. With `polarity = 0` (default) the two-quadrant
 `atan(cross / dot)`, insensitive to a sign flip between the prompts, range
 ±1 / (4 · `prompt_interval`). With `polarity = ±1` the four-quadrant `atan(cross, dot)`,
 range ±1 / (2 · `prompt_interval`); it needs both prompts to share their sign, as for
@@ -163,11 +170,10 @@ function fll_disc(
     prompt_interval;
     polarity::Real = 0,
 )
-    if previous_prompt == 0
+    current_prompt = get_prompt(correlator_bank)
+    if iszero(previous_prompt) || iszero(current_prompt)
         return 0.0Hz
     end
-
-    current_prompt = get_prompt(correlator_bank)
 
     result = conj(previous_prompt) * current_prompt
     cross = imag(result)
