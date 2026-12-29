@@ -1,5 +1,12 @@
 # Changelog
 
+## [7.0.1](https://github.com/JuliaGNSS/TrackingLoops.jl/compare/v7.0.0...v7.0.1) (2026-12-29)
+
+
+### Bug Fixes
+
+* **loop:** return zero error for empty correlators ([e1ba5e2](https://github.com/JuliaGNSS/TrackingLoops.jl/commit/e1ba5e2b825e91abf3b63ad882465cf4fa9dcdc4)), closes [JuliaGNSS/Tracking.jl#234](https://github.com/JuliaGNSS/Tracking.jl/issues/234)
+
 # [7.0.0](https://github.com/JuliaGNSS/TrackingLoops.jl/compare/v6.1.0...v7.0.0) (2026-11-30)
 
 
