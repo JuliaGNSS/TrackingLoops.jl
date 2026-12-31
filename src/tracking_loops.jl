@@ -556,7 +556,7 @@ Whether the carrier loop of a scalar loop's per-satellite state, or of a
 scalar loop while its [`get_phase_lock_indicator`](@ref) reads at least 0.5, the
 staging's threshold (`false` while `NaN`). In the vector loop it is the residual
 PLL's lock, which also asks that the C/N₀ the rotated prompts' moments read be at
-most 6 dB below the loop's `min_tracking_cn0`, as on bare noise the indicator
+most 6 dB below the loop's `min_measurement_cn0`, as on bare noise the indicator
 alone reads lock now and then. Out of the vector loop, the inner loop's.
 """
 is_phase_locked(loop_state::ScalarLoopState) =

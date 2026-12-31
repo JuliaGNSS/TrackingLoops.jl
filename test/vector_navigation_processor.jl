@@ -12,7 +12,7 @@ using Geodesy: ENUfromECEF, wgs84
     @test all(group -> length(group.slots) == 4, nav_processor.groups)
     @test all(group -> all(slot -> !slot.occupied && slot.slot_generation == 0, group.slots), nav_processor.groups)
     @test nav_processor.update_interval == 0.1s
-    @test nav_processor.min_tracking_cn0 == 30.0dBHz
+    @test get_min_measurement_cn0(tracking_loop) == 30.0dBHz
     @test get_navigation_status(tracking_loop) == VectorTrackingStatus()
     @test !get_navigation_status(tracking_loop).vector_tracking_active
     @test get_navigation_solution(tracking_loop) === nav_processor.pvt
@@ -22,13 +22,22 @@ using Geodesy: ENUfromECEF, wgs84
     @test (state.slot_index, state.slot_generation, state.applied_update_index) == (0, 0, -1)
     @test !state.vector_controlled
     @test VectorTrackingLoop(GPSL1CA(); navigation_update_interval = 20ms).navigation_processor.update_interval == 0.02s
-    @test VectorTrackingLoop(GPSL1CA(); min_tracking_cn0 = 35dBHz).navigation_processor.min_tracking_cn0 == 35dBHz
     # The configuration reads back as built.
     config = NavFilterConfig(; motion_model_order = 3, measurement_deficit_timeout = 5.0s)
     configured = VectorTrackingLoop(GPSL1CA(); scalar_loop = ScalarTrackingLoop(; code_loop_bandwidth = 0.5Hz),
-        nav_filter_config = config, navigation_update_interval = 20ms, min_tracking_cn0 = 35dBHz)
+        nav_filter_config = config, navigation_update_interval = 20ms, min_measurement_cn0 = 35dBHz)
     @test get_navigation_update_interval(configured) == 0.02s
-    @test get_min_tracking_cn0(configured) == 35dBHz
+    @test get_min_measurement_cn0(configured) == 35dBHz
+    @test_deprecated r"min_measurement_cn0" begin
+        legacy = VectorTrackingLoop(GPSL1CA(); min_tracking_cn0 = 35dBHz)
+        @test get_min_measurement_cn0(legacy) === get_min_measurement_cn0(configured)
+    end
+    @test_deprecated r"get_min_measurement_cn0" begin
+        threshold = get_min_tracking_cn0(configured)
+        @test threshold == 35dBHz
+    end
+    @test_throws ArgumentError VectorTrackingLoop(GPSL1CA();
+        min_measurement_cn0 = 30dBHz, min_tracking_cn0 = 35dBHz)
     @test get_nav_filter_config(configured) === config
     # The handover runs on the scalar loop, so its pull-in range is the scalar loop's.
     @test calc_carrier_doppler_pull_in_range(configured, GPSL1CA()) ===

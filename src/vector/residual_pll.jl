@@ -163,7 +163,7 @@ end
 # The residual PLL with its lock tested on the prompt it wiped to `wiped`, an integration of
 # `coherent_integration_time` (s), averaged over `time_constant` integrations: the phase-lock
 # indicator at least the scalar loop's threshold and the C/N₀ of the same moments at most
-# `RESIDUAL_PLL_CN0_MARGIN` (6 dB) below `min_tracking_cn0` (on noise alone the indicator's
+# `RESIDUAL_PLL_CN0_MARGIN` (6 dB) below `min_measurement_cn0` (on noise alone the indicator's
 # signal power comes out near zero now and then, and the ratio reads lock). It drops
 # lock on the first failing integration and regains it after `time_constant` (0.1 s, at
 # least 25 integrations) consecutive passing ones.
@@ -178,7 +178,7 @@ function _with_lock_test(
     wiped,
     coherent_integration_time,
     time_constant,
-    min_tracking_cn0,
+    min_measurement_cn0,
     signal_present::Bool,
 )
     lock = residual_pll.lock
@@ -187,7 +187,7 @@ function _with_lock_test(
     noise_power = max(lock_detector.power - signal_power, eps(lock_detector.power))
     cn0 = signal_power / (noise_power * coherent_integration_time) # linear, Hz
     good = lock_detector.indicator >= _PHASE_LOCK_THRESHOLD &&
-        cn0 >= ustrip(Hz, min_tracking_cn0) * RESIDUAL_PLL_CN0_MARGIN
+        cn0 >= ustrip(Hz, min_measurement_cn0) * RESIDUAL_PLL_CN0_MARGIN
     num_locked_integrations = good ? lock.num_locked_integrations + 1 : 0
     locked = lock.locked ? good : num_locked_integrations >= time_constant
     lock = ResidualPLLLock(lock_detector, locked, num_locked_integrations)

@@ -95,11 +95,16 @@ At an epoch the transmit time is the data bits the decoding signal has
 counted plus the driver's code phase within the current bit, as
 PositionVelocityTime builds it for a pair. The two codes are aligned at the
 satellite, so their lengths may differ (L2 CL is 1.5 s, L2 CM 20 ms); the chip
-rates must agree. A satellite is in lock when the driver's C/N₀ clears
-`min_tracking_cn0` and the decoding signal holds its bit sync; a data
+rates must agree. A satellite is measurement-ready when the driver's C/N₀ reaches
+`min_measurement_cn0` and the decoding signal holds its bit sync; a data
 component too weak to decode never completes its decoder, so the satellite never
 becomes ready for the PVT. The solution, the reports and the release reasons
 are keyed by the driver.
+
+Set the threshold with `VectorTrackingLoop(GPSL1CA(); min_measurement_cn0 = 35dBHz)`
+and read it with [`get_min_measurement_cn0`](@ref). The default is 30 dB-Hz.
+In 7.x the former keyword `min_tracking_cn0` and getter `get_min_tracking_cn0`
+still work with a deprecation warning. Supplying both keywords is an error.
 
 The integrations of the two arrive independently and in any order: a satellite's
 snapshot of an epoch is complete once an integration of each has crossed it, and the
@@ -148,8 +153,8 @@ Vector tracking needs a decoded navigation message and a first position fix, so
 every satellite starts on its scalar loop:
 
 1. A satellite registers with the navigation processor on its first integration. Until vector
-   tracking runs, each update solves the scalar PVT over the satellites in lock
-   (C/N₀ at least `min_tracking_cn0`, bit sync found), decoded for positioning and
+   tracking runs, each update solves the scalar PVT over the measurement-ready satellites
+   (C/N₀ at least `min_measurement_cn0`, bit sync found), decoded for positioning and
    healthy.
 2. The first fix seeds the filter with its position and clock biases and the
    covariance its geometry gives them, so a fix of poor geometry (high DOP)
@@ -158,9 +163,9 @@ every satellite starts on its scalar loop:
    their next integration. In the loop the filter sets a satellite's carrier NCO and
    its residual PLL follows the carrier, whatever [Carrier-loop staging](@ref)
    stage its scalar loop had reached.
-3. While it runs, a satellite is admitted once it is decoded, healthy, in lock
-   and 1° (`ADMISSION_ELEVATION_MASK`) above the horizon. A member out of lock (C/N₀
-   or bit sync) stays in the loop, unmeasured, and is predicted through the
+3. While it runs, a satellite is admitted once it is decoded, healthy, measurement-ready
+   and 1° (`ADMISSION_ELEVATION_MASK`) above the horizon. A member that falls below
+   the threshold or loses bit sync stays in the loop, unmeasured, and is predicted through the
    outage. A member that misses an epoch sits that update out.
 4. A member is released when it is no longer eligible ([`VT_INELIGIBLE`](@ref
    TrackingLoops.VectorTrackingReleaseReason); this includes a satellite without an integration for two update intervals,
@@ -240,12 +245,12 @@ commands the satellite, and the scalar loop's stage otherwise.
   the host's prompts need no rotation. Its C/N₀ estimator should read power only,
   as the default noise-referenced and the moment-based ones do: a coherent one
   ([`NWPRCN0Estimator`](@ref)) reads the turning prompts as a small loss.
-- **Lock.** A member is measured while the host's C/N₀ clears
-  `min_tracking_cn0` and its decoding signal holds the bit sync, as for any
+- **Lock.** A member is measured while the host's C/N₀ is at least
+  `min_measurement_cn0` and its decoding signal holds the bit sync, as for any
   satellite. The residual PLL's own phase lock ([`is_phase_locked`](@ref TrackingLoops.is_phase_locked)) reads
   the indicator on the prompts it rotated, with the C/N₀ those moments read no
-  more than 6 dB below `min_tracking_cn0`. While the host's C/N₀ is below
-  `min_tracking_cn0` (no signal) it holds its residual at the filter's
+  more than 6 dB below `min_measurement_cn0`. While the host's C/N₀ is below
+  `min_measurement_cn0` (no signal) it holds its residual at the filter's
   Doppler, so it does not integrate a fade's noise into tens of hertz and pulls
   in again from the filter's prediction once the signal is back; its own
   moments read up to the threshold on bare noise, so they do not decide that.
@@ -377,7 +382,8 @@ get_decoder
 get_signal_pairs(::VectorTrackingLoop)
 get_scalar_loop(::VectorTrackingLoop)
 get_navigation_update_interval(::VectorTrackingLoop)
-get_min_tracking_cn0(::VectorTrackingLoop)
+get_min_measurement_cn0(::VectorTrackingLoop)
+get_min_tracking_cn0
 get_nav_filter_config(::VectorTrackingLoop)
 TrackingLoops.VectorTrackingReleaseReason
 get_navigation_solution(::VectorTrackingLoop)

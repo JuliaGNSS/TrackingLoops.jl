@@ -113,7 +113,7 @@ Inertial, and Multisensor Integrated Navigation Systems*, 2nd ed.).
   other numeric kernels work on plain numbers, sample indices are integers, and cycles
   and chips are plain.
 - **C/N₀**: in dB-Hz where it is a value of the API (the estimators, the satellite
-  reports, `min_tracking_cn0`), `-Inf` dB-Hz for no estimate and never `NaN`, as
+  reports, `min_measurement_cn0`), `-Inf` dB-Hz for no estimate and never `NaN`, as
   Unitful's comparison of a `NaN` level passes every threshold. Nothing computes on
   the dB values: averaging, weighting and margins work on the linear C/N₀ in Hz.
 
