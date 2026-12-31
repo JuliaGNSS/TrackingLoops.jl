@@ -48,8 +48,9 @@ signal (see
   - at its latest snapshot (`snapshot_time`, on the navigation-epoch grid, a multiple of
     `navigation_update_interval`, `NaN` s before
     the first): `cn0` (the driver's, from the host's C/N₀ estimator),
-    `measurement_ready` (decoding signal synced and the driver's C/N₀ at least the lock
-    threshold) and `positioning_ready` (in lock, decoded for positioning and healthy);
+    `measurement_ready` (decoding signal synced and the driver's C/N₀ at least
+    `min_measurement_cn0`) and `positioning_ready` (measurement-ready, decoded for
+    positioning and healthy);
   - `vector_controlled`: the latest update's decision;
   - `release_reason` and `release_update_index`: the latest release of the satellite and
     the [`get_navigation_update_index`](@ref) of the update that made it (`VT_NOT_RELEASED`
@@ -445,12 +446,12 @@ top of the one before:
   - `occupied`: its slot holds it (it is stepped and not stale);
   - `in_update`: it latched the update's measurement epoch;
   - `measurement_ready`: its decoding signal is synced and the driver's C/N₀ is at least
-    the lock threshold;
+    `min_measurement_cn0`;
   - available: measurement-ready with discriminator sums accumulated since the last
     update (`_has_disc_sums`);
   - used: available and above the horizon at the update's starting solution.
 
-Admission into the vector loop takes `positioning_ready` (in lock, decoded for
+Admission into the vector loop takes `positioning_ready` (measurement-ready, decoded for
 positioning and healthy) and, on top, the elevation mask (`ADMISSION_ELEVATION_MASK`).
 
 The phases the residual PLL predicted at the driver's latest prompts live in the slot
@@ -472,7 +473,7 @@ mutable struct NavigationProcessor{G<:Tuple,SB<:Tuple}
     const workspace::VectorTrackingWorkspace{SB}
     const groups::G
     const update_interval::typeof(1.0s)
-    const min_tracking_cn0::typeof(1.0dBHz)
+    const min_measurement_cn0::typeof(1.0dBHz)
     # The epoch (in `navigation_update_interval`s on the integrations' time grid) the slots snapshot
     # next, and how many have.
     pending_epoch_index::Int
@@ -487,7 +488,7 @@ function NavigationProcessor(
     config::NavFilterConfig,
     pairs::Tuple;
     navigation_update_interval,
-    min_tracking_cn0::typeof(1.0dBHz),
+    min_measurement_cn0::typeof(1.0dBHz),
     satellite_capacity_per_signal::Int,
     approximate_year::Integer,
     enable_ionospheric_correction::Bool,
@@ -516,7 +517,7 @@ function NavigationProcessor(
         VectorTrackingWorkspace(signal_observations, n, layout, max_members),
         groups,
         uconvert(s, navigation_update_interval),
-        min_tracking_cn0,
+        min_measurement_cn0,
         typemin(Int),
         0,
         0,
@@ -655,12 +656,21 @@ was built with).
 get_navigation_update_interval(tracking_loop::VectorTrackingLoop) = tracking_loop.navigation_processor.update_interval
 
 """
+    get_min_measurement_cn0(tracking_loop::VectorTrackingLoop) -> dB-Hz
+
+Minimum driver C/N₀ for measurement readiness, set by `min_measurement_cn0`.
+The decoding signal must also hold bit sync.
+"""
+get_min_measurement_cn0(tracking_loop::VectorTrackingLoop) = tracking_loop.navigation_processor.min_measurement_cn0
+
+Base.@deprecate get_min_tracking_cn0(loop::VectorTrackingLoop) get_min_measurement_cn0(loop) false
+
+"""
     get_min_tracking_cn0(tracking_loop::VectorTrackingLoop) -> dB-Hz
 
-The C/N₀ a satellite's driver needs to count as in lock (the
-`min_tracking_cn0` `tracking_loop` was built with).
+Deprecated. Use [`get_min_measurement_cn0`](@ref) instead.
 """
-get_min_tracking_cn0(tracking_loop::VectorTrackingLoop) = tracking_loop.navigation_processor.min_tracking_cn0
+get_min_tracking_cn0
 
 """
     get_nav_filter_config(tracking_loop::VectorTrackingLoop) -> NavFilterConfig
@@ -794,10 +804,10 @@ function _is_above_admission_mask(signal, slot::VectorTrackingSlot, enu_from_ece
     first(calc_elevation_and_azimuth(enu_from_ecef, orbit.position)) >= ADMISSION_ELEVATION_MASK
 end
 
-# Admit eligible satellites that are in lock and above the admission mask at the
+# Admit eligible satellites that are measurement-ready and above the admission mask at the
 # filter's position, and release members no longer eligible. Returns whether any was
-# released. A member out of lock stays in the loop, unmeasured, and keeps receiving
-# commands.
+# released. A member below the threshold stays in the loop, unmeasured, and keeps
+# receiving commands.
 #
 # NOTE: admission is gated on `measurement_ready`, not a stricter ranging-ready flag, although a
 # satellite whose code phase is still tens of metres out may then enter the filter.

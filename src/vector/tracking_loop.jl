@@ -4,7 +4,7 @@
 """
     VectorTrackingLoop(signals...; scalar_loop = ScalarTrackingLoop(),
                     nav_filter_config = NavFilterConfig(), navigation_update_interval = 100ms,
-                    min_tracking_cn0 = 30dBHz,
+                    min_measurement_cn0 = 30dBHz,
                     residual_pll_loop_bandwidth = default_residual_pll_loop_bandwidth(),
                     satellite_capacity_per_signal = 16,
                     approximate_year = year(now(UTC)),
@@ -28,10 +28,13 @@ satellite. Read the results, keyed by the driver, with
 [`get_vector_tracking_members`](@ref).
 
 The navigation processor reads the host's bit clock and C/N₀ estimator from the integrations (see
-[What the integrations must carry](@ref)); the C/N₀, read at each measurement epoch for the
-lock and the measurement weights, is capped at 80 dB-Hz. A satellite is in lock when
-the driver's C/N₀ is at least `min_tracking_cn0` and the decoding signal holds its
-bit sync. An integration without a PRN, or of a driver not among `signals`, throws an
+[What the integrations must carry](@ref)). The C/N₀ used for measurement selection and
+weighting is capped at 80 dB-Hz. A satellite is measurement-ready when the driver's
+C/N₀ is at least `min_measurement_cn0` and the decoding signal holds its bit sync.
+Below this threshold the loop can keep tracking the satellite without using its
+measurements. The old keyword `min_tracking_cn0` is deprecated. Pass only one of the two.
+
+An integration without a PRN, or of a driver not among `signals`, throws an
 `ArgumentError`; any other passenger is ignored, also the decoding signal of a pair
 that does not drive this satellite. Step every signal of every satellite at least
 once per `navigation_update_interval / 2` (see [Stepping the satellites](@ref)).
@@ -124,7 +127,8 @@ function VectorTrackingLoop(
     scalar_loop::Union{ScalarTrackingLoop,DelayCompensatedTrackingLoop} = ScalarTrackingLoop(),
     nav_filter_config::NavFilterConfig = NavFilterConfig(),
     navigation_update_interval = 100.0ms,
-    min_tracking_cn0 = 30.0dBHz,
+    min_measurement_cn0 = nothing,
+    min_tracking_cn0 = nothing,
     residual_pll_loop_bandwidth = default_residual_pll_loop_bandwidth(),
     satellite_capacity_per_signal::Integer = 16,
     approximate_year::Integer = year(now(UTC)),
@@ -149,11 +153,18 @@ function VectorTrackingLoop(
         throw(ArgumentError("`navigation_update_interval` must be positive and finite"))
     residual_pll_loop_bandwidth > 0.0Hz ||
         throw(ArgumentError("`residual_pll_loop_bandwidth` must be positive"))
+    if !isnothing(min_tracking_cn0)
+        isnothing(min_measurement_cn0) ||
+            throw(ArgumentError("pass only one of `min_measurement_cn0` and `min_tracking_cn0`"))
+        Base.depwarn("keyword `min_tracking_cn0` is deprecated. Use `min_measurement_cn0` instead.",
+            :VectorTrackingLoop)
+    end
+    threshold = something(min_measurement_cn0, min_tracking_cn0, 30.0dBHz)
     navigation_processor = NavigationProcessor(
         nav_filter_config,
         pairs;
         navigation_update_interval = Δt_nav,
-        min_tracking_cn0 = convert(typeof(1.0dBHz), min_tracking_cn0),
+        min_measurement_cn0 = convert(typeof(1.0dBHz), threshold),
         satellite_capacity_per_signal = Int(satellite_capacity_per_signal),
         approximate_year,
         enable_ionospheric_correction,
@@ -473,7 +484,7 @@ end
         code_doppler
     end
     replica_halves = _replica_halves(post_correlation_state, nco_history)
-    _step_vector_loop(loop_state, post_correlation_state, nco_history, application_sample_index, replica_halves, tracking_loop.navigation_processor.min_tracking_cn0)
+    _step_vector_loop(loop_state, post_correlation_state, nco_history, application_sample_index, replica_halves, tracking_loop.navigation_processor.min_measurement_cn0)
 end
 
 # One integration of a member: its discriminators measured as the scalar loops measure
@@ -487,12 +498,12 @@ end
     nco_history,
     application_sample_index::Int64,
     replica_halves,
-    min_tracking_cn0::typeof(1.0dBHz),
+    min_measurement_cn0::typeof(1.0dBHz),
 )
     scalar_state = loop_state.scalar_state
     measured = _measure_discriminators(post_correlation_state, replica_halves.command, loop_state.residual_pll.last_prompt_span; form_fll = true)
     residual_pll, fll_disc_sum =
-        _measure_carrier(loop_state, post_correlation_state, nco_history, replica_halves, measured.carrier_frequency_error, min_tracking_cn0)
+        _measure_carrier(loop_state, post_correlation_state, nco_history, replica_halves, measured.carrier_frequency_error, min_measurement_cn0)
     # The command takes effect on an integration taken to be this one's length.
     carrier =
         _doppler_at(
@@ -534,7 +545,7 @@ end
     nco_history,
     replica_halves,
     fll_discriminator,
-    min_tracking_cn0::typeof(1.0dBHz),
+    min_measurement_cn0::typeof(1.0dBHz),
 )
     sampling_freq = _sampling_frequency_hz(post_correlation_state)
     coherent_integration_time = post_correlation_state.last_num_integrated_samples / sampling_freq
@@ -554,8 +565,8 @@ end
         wiped_prompt,
         coherent_integration_time,
         _phase_lock_time_constant(post_correlation_state.signal, post_correlation_state.last_num_code_periods),
-        min_tracking_cn0,
-        host_cn0 >= min_tracking_cn0,
+        min_measurement_cn0,
+        host_cn0 >= min_measurement_cn0,
     )
     residual_pll, _accumulate_fll(loop_state.discriminators.fll_disc_sum, fll_discriminator, post_correlation_state)
 end

@@ -148,7 +148,7 @@ end
     # to scalar tracking, whose loops keep the faded signals, and seeds anew from the
     # first scalar fix once they are back above it.
     rx = PipelineReceiver(; num_sats = 8, nav_filter_config = NavFilterConfig(; measurement_deficit_timeout = 1.0s),
-        tracking_loop_kw = (; min_tracking_cn0 = 35dBHz))
+        tracking_loop_kw = (; min_measurement_cn0 = 35dBHz))
     results, start, diverged = run_pipeline!(rx, 30.0)
     @test !diverged && results[end].status.vector_tracking_active
     t_start = start / 4e6
@@ -172,7 +172,7 @@ end
     # then, so the update runs without it — and it is not stale yet. It is released all
     # the same, and its scalar loop tracks it until the filter seeds anew.
     rx = PipelineReceiver(; num_sats = 8, nav_filter_config = NavFilterConfig(; measurement_deficit_timeout = 1.0s),
-        tracking_loop_kw = (; min_tracking_cn0 = 35dBHz))
+        tracking_loop_kw = (; min_measurement_cn0 = 35dBHz))
     results, start, diverged = run_pipeline!(rx, 30.0)
     @test !diverged && results[end].status.vector_tracking_active
     t_start = start / 4e6

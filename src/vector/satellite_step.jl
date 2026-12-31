@@ -366,7 +366,7 @@ function _complete_snapshot!(nav_processor::NavigationProcessor, group::VectorTr
     pending = slot.pending_snapshot
     chip_rate = ustrip(Hz, get_chip_rate(group.decoding_signal))
     decoder, code_phase = _decoder_at_code_phase(pending.decoder, _code_phase_on_driver(group, pending), chip_rate)
-    measurement_ready = pending.bit_synced && pending.cn0 >= nav_processor.min_tracking_cn0
+    measurement_ready = pending.bit_synced && pending.cn0 >= nav_processor.min_measurement_cn0
     slot.snapshot = SatelliteSnapshot(
         pending;
         decoder,
